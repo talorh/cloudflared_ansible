@@ -15,21 +15,64 @@ locked-down service, `cloudflared-<name>`.
 
 ```mermaid
 flowchart LR
-    USER["Users"] -->|HTTPS| EDGE["Cloudflare edge"]
-    subgraph net["Your network"]
+    users(["Users and devices"])
+
+    subgraph cf["Cloudflare"]
+        edge["Edge<br/><small>DNS · Access · WAF</small>"]
+        tw[["Tunnel <b>web</b><br/><small>app.example.com</small>"]]
+        tl[["Tunnel <b>lab</b><br/><small>ssh.example.com</small>"]]
+    end
+
+    subgraph lan["Your network · no inbound ports"]
         subgraph vm1["vm1"]
-            W1["cloudflared-web"] --> A1["app :8080"]
+            c1["cloudflared-web"]
+            a1[("app :8080")]
         end
         subgraph vm2["vm2"]
-            W2["cloudflared-web"] --> A2["app :8080"]
-            L2["cloudflared-lab"]
+            c2["cloudflared-web"]
+            c3["cloudflared-lab"]
+            a2[("app :8080")]
         end
-        VM3["vm3 (no cloudflared)<br/>SSH :22"]
+        vm3[("vm3 · SSH :22<br/><small>no cloudflared</small>")]
     end
-    W1 -.->|"outbound 7844"| EDGE
-    W2 -.->|"outbound 7844"| EDGE
-    L2 -.->|"outbound 7844"| EDGE
-    L2 --> VM3
+
+    ansible{{"Ansible or AAP<br/><small>site.yml</small>"}}
+
+    users -->|HTTPS| edge
+    edge --> tw
+    edge --> tl
+    tw -. "outbound :7844" .- c1
+    tw -. "outbound :7844" .- c2
+    tl -. "outbound :7844" .- c3
+    c1 --> a1
+    c2 --> a2
+    c3 --> vm3
+    ansible -. "SSH / WinRM" .-> lan
+
+    classDef user fill:#1e293b,stroke:#0f172a,color:#ffffff
+    classDef edgeNode fill:#f38020,stroke:#c2410c,color:#ffffff,font-weight:bold
+    classDef tunnel fill:#ffffff,stroke:#f38020,stroke-width:2px,color:#9a3412
+    classDef connector fill:#fb923c,stroke:#c2410c,color:#ffffff
+    classDef app fill:#ecfdf5,stroke:#10b981,color:#065f46
+    classDef ctrl fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+
+    class users user
+    class edge edgeNode
+    class tw,tl tunnel
+    class c1,c2,c3 connector
+    class a1,a2,vm3 app
+    class ansible ctrl
+
+    style cf fill:#fff7ed,stroke:#f38020,stroke-width:2px,color:#9a3412
+    style lan fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#334155
+    style vm1 fill:#ffffff,stroke:#94a3b8,color:#334155
+    style vm2 fill:#ffffff,stroke:#94a3b8,color:#334155
+
+    linkStyle 0 stroke:#1e293b,stroke-width:2px
+    linkStyle 1,2 stroke:#f38020,stroke-width:2px
+    linkStyle 3,4,5 stroke:#f38020,stroke-width:2px,stroke-dasharray:6 4
+    linkStyle 6,7,8 stroke:#10b981,stroke-width:2px
+    linkStyle 9 stroke:#7c3aed,stroke-width:1.5px
 ```
 
 - **One tunnel on several hosts:** give each host the same token. Each is a replica.
