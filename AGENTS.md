@@ -129,7 +129,7 @@ These must not regress:
 
 - Collections: adjust ranges in `collections/requirements.yml` and
   `roles/cloudflared/molecule/requirements.yml`. Keep an upper bound.
-- ansible-core and Molecule: bump the exact pins in `.github/workflows/ci.yml`.
+- ansible-core and the linters: bump the exact pins in `.github/workflows/ci.yml`.
 - Linters: bump `rev:` in `.pre-commit-config.yaml` and the pins in CI together.
 - GitHub Actions are pinned by commit SHA with the tag in a comment. Resolve
   the new SHA with `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`.
@@ -137,7 +137,7 @@ These must not regress:
 ### Add a Linux platform
 
 1. Add the distribution and major version to `__cloudflared_supported_platforms`.
-2. Add a platform to `molecule/default/molecule.yml` and a matrix entry in CI.
+2. Add a platform to `molecule/default/molecule.yml`.
 3. If the OS family is new, add `vars/<os_family>.yml` and any per-family tasks.
 4. Update the platform tables in `meta/main.yml` and the README.
 
