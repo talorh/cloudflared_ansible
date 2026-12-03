@@ -1,0 +1,244 @@
+---
+argument_specs:
+  main:
+    short_description: Install cloudflared and run hardened Cloudflare Tunnel connectors
+    description:
+      - Installs cloudflared from Cloudflare's signed package repository or a checksum-pinned release binary.
+      - Runs each tunnel as its own service, cloudflared-NAME, under an unprivileged account.
+      - Supports remotely managed tunnels (token) and locally managed tunnels (credentials and ingress rules).
+    author: Talor Holloway
+    options:
+      cloudflared_state:
+        description: present installs and configures cloudflared. absent removes everything the role manages.
+        type: str
+        choices: [present, absent]
+        default: present
+      cloudflared_install_method:
+        description: Install from the Cloudflare package repository or the GitHub release binary. Windows always uses binary.
+        type: str
+        choices: [package, binary]
+        default: package
+      cloudflared_version:
+        description: Exact release to install. latest is only valid with the package method on Linux.
+        type: str
+        default: "2026.11.2"
+      cloudflared_repo_manage:
+        description: Configure the Cloudflare package repository. Turn off if the repository is managed elsewhere.
+        type: bool
+        default: true
+      cloudflared_repo_base_url:
+        description: Base URL of the package repository, or of an internal mirror of it.
+        type: str
+        default: https://pkg.cloudflare.com
+      cloudflared_repo_gpg_fingerprint:
+        description: Fingerprint the RPM signing key must match before it is imported.
+        type: str
+        default: CC94B39C77AE7342A68B89628A682D308D4E5E73
+      cloudflared_repo_apt_key_checksum:
+        description: Checksum the apt signing key download must match.
+        type: str
+        default: sha256:1bd95f4082b320d541bee351560fc2765aa9f9cd8efa4c9e32135e63f252721d
+      cloudflared_repo_rpm_key_checksum:
+        description: Checksum the RPM signing key download must match.
+        type: str
+        default: sha256:13cd7aecdf37b445eb5135e967c7913c7fd66f3bd7408a97630e2db257b86281
+      cloudflared_binary_base_url:
+        description: Base URL release binaries are downloaded from.
+        type: str
+        default: https://github.com/cloudflare/cloudflared/releases/download
+      cloudflared_binary_checksum:
+        description: SHA-256 of the release binary. Empty uses the pinned value or the GitHub lookup.
+        type: str
+        default: ""
+      cloudflared_binary_checksum_lookup:
+        description: Ask the GitHub API, once from the controller, for the checksum of versions the role does not pin.
+        type: bool
+        default: true
+      cloudflared_user:
+        description: Linux account the tunnels run as.
+        type: str
+        default: cloudflared
+      cloudflared_group:
+        description: Linux group the tunnels run as.
+        type: str
+        default: cloudflared
+      cloudflared_config_dir:
+        description: Linux directory holding one subdirectory per tunnel.
+        type: path
+        default: /etc/cloudflared
+      cloudflared_tunnels:
+        description: Tunnels to manage. Each becomes its own service.
+        type: list
+        elements: dict
+        default: []
+        options:
+          name:
+            description: Short name. Used in the service name, so lower-case letters, digits, dots, hyphens and underscores only.
+            type: str
+            required: true
+          state:
+            description: absent stops the service and removes its files.
+            type: str
+            choices: [present, absent]
+            default: present
+          enabled:
+            description: false keeps the configuration but stops and disables the service.
+            type: bool
+            default: true
+          token:
+            description: Tunnel token for a remotely managed tunnel. Prefer cloudflared_tunnel_tokens.
+            type: str
+            no_log: true
+          tunnel_id:
+            description: UUID of a locally managed tunnel. Defaults to TunnelID from the credentials.
+            type: str
+          credentials:
+            description: Credentials JSON of a locally managed tunnel, as a dict or a string. Prefer cloudflared_tunnel_credentials.
+            type: raw
+            no_log: true
+          ingress:
+            description: Ingress rules of a locally managed tunnel. The last rule must match everything.
+            type: list
+            elements: dict
+          origin_request:
+            description: Default originRequest settings for every ingress rule.
+            type: dict
+          warp_routing:
+            description: Allow private network traffic from WARP clients through a locally managed tunnel.
+            type: bool
+          metrics:
+            description: Address of the metrics and /ready endpoint. Defaults to 127.0.0.1 and a port from cloudflared_metrics_base_port.
+            type: str
+          protocol:
+            description: Transport to the Cloudflare edge.
+            type: str
+            choices: [auto, quic, http2]
+          loglevel:
+            description: Log verbosity.
+            type: str
+            choices: [debug, info, warn, error, fatal]
+          edge_ip_version:
+            description: IP version used to reach the edge.
+            type: str
+            choices: [auto, "4", "6"]
+          region:
+            description: Restrict edge connections to a region, for example us. Empty means global.
+            type: str
+          grace_period:
+            description: Time to drain connections on shutdown, for example 30s.
+            type: str
+          post_quantum:
+            description: Require post-quantum key agreement. Needs the QUIC transport, so set false on tunnels using protocol http2.
+            type: bool
+          tags:
+            description: Key/value tags reported with the connector.
+            type: dict
+          extra_config:
+            description: Further cloudflared config.yml settings, merged last.
+            type: dict
+      cloudflared_tunnel_tokens:
+        description: Tunnel tokens keyed by tunnel name, as a dict or a JSON string.
+        type: raw
+        default: {}
+        no_log: true
+      cloudflared_tunnel_credentials:
+        description: Credentials JSON keyed by tunnel name, as a dict or a JSON string.
+        type: raw
+        default: {}
+        no_log: true
+      cloudflared_tunnel_defaults:
+        description: Settings every tunnel inherits unless it sets its own.
+        type: dict
+        default:
+          protocol: auto
+          loglevel: info
+          edge_ip_version: auto
+          grace_period: 30s
+          post_quantum: true
+      cloudflared_metrics_base_port:
+        description: First port handed to tunnels without an explicit metrics address.
+        type: int
+        default: 20241
+      cloudflared_purge_unmanaged_tunnels:
+        description: Remove services this role created for tunnels no longer in cloudflared_tunnels.
+        type: bool
+        default: false
+      cloudflared_remove_legacy_service:
+        description: Remove the single service and update timer created by "cloudflared service install".
+        type: bool
+        default: false
+      cloudflared_service_wait:
+        description: On Linux, wait for each tunnel to tell systemd it is connected before moving on.
+        type: bool
+        default: true
+      cloudflared_verify_ready:
+        description: Poll each tunnel's /ready endpoint until it answers 200.
+        type: bool
+        default: true
+      cloudflared_verify_retries:
+        description: Number of /ready polls before failing.
+        type: int
+        default: 30
+      cloudflared_verify_delay:
+        description: Seconds between /ready polls.
+        type: int
+        default: 2
+      cloudflared_systemd_timeout_start_sec:
+        description: Seconds systemd waits for the first edge connection.
+        type: int
+        default: 60
+      cloudflared_systemd_timeout_stop_sec:
+        description: Seconds systemd waits for a clean shutdown. Keep above the grace period.
+        type: int
+        default: 45
+      cloudflared_systemd_restart_sec:
+        description: Seconds between restarts after a failure.
+        type: int
+        default: 5
+      cloudflared_systemd_limit_nofile:
+        description: Open file limit for each tunnel.
+        type: int
+        default: 65536
+      cloudflared_log_to_file:
+        description: On Linux, also write rotating logs to /var/log/cloudflared/NAME.
+        type: bool
+        default: false
+      cloudflared_sysctl_manage:
+        description: Manage the kernel settings below on Linux.
+        type: bool
+        default: true
+      cloudflared_udp_buffer_size:
+        description: Minimum net.core.rmem_max and net.core.wmem_max for QUIC. Larger existing values are kept.
+        type: int
+        default: 7500000
+      cloudflared_icmp_proxy:
+        description: Widen net.ipv4.ping_group_range so the service group can proxy ICMP.
+        type: bool
+        default: true
+      cloudflared_sysctl_apply:
+        description: Apply kernel settings immediately, true, false or auto. auto skips this inside containers.
+        type: raw
+        default: auto
+      cloudflared_windows_install_dir:
+        description: Windows directory holding versioned cloudflared executables.
+        type: str
+        default: C:\Program Files\cloudflared
+      cloudflared_windows_config_dir:
+        description: Windows directory holding one subdirectory per tunnel.
+        type: str
+        default: C:\ProgramData\cloudflared
+      cloudflared_windows_service_account:
+        description: Account the Windows services run as.
+        type: str
+        default: NT AUTHORITY\LocalService
+      cloudflared_windows_service_privileges:
+        description: The only privileges each Windows service keeps.
+        type: list
+        elements: str
+        default:
+          - SeChangeNotifyPrivilege
+      cloudflared_windows_start_mode:
+        description: Start mode of enabled Windows services.
+        type: str
+        choices: [auto, delayed, manual]
+        default: delayed

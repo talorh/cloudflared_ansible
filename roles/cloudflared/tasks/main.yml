@@ -1,0 +1,43 @@
+---
+- name: Gather the facts the role relies on
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - min
+      - virtual
+  when: >-
+    ansible_facts['os_family'] is not defined
+    or ansible_facts['virtualization_type'] is not defined
+  tags:
+    - always
+
+- name: Check the platform is supported
+  ansible.builtin.assert:
+    that: >-
+      ansible_facts['os_family'] == 'Windows'
+      or ansible_facts['distribution_major_version']
+      in __cloudflared_supported_platforms[ansible_facts['distribution']] | default([])
+    fail_msg: >-
+      {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      is not supported. See the platform table in the README.
+    quiet: true
+  tags:
+    - always
+
+- name: Load platform variables
+  ansible.builtin.include_vars: "{{ ansible_facts['os_family'] }}.yml"
+  tags:
+    - always
+
+- name: Validate tunnel definitions and platform support
+  ansible.builtin.import_tasks: validate.yml
+  tags:
+    - always
+
+- name: Manage cloudflared on Linux
+  ansible.builtin.import_tasks: linux/main.yml
+  when: ansible_facts['os_family'] != 'Windows'
+
+- name: Manage cloudflared on Windows
+  ansible.builtin.import_tasks: windows/main.yml
+  when: ansible_facts['os_family'] == 'Windows'

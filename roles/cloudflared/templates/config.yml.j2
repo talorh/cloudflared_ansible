@@ -1,0 +1,45 @@
+{% set tunnel = __cloudflared_tunnel %}
+{% set config = {
+    'no-autoupdate': true,
+    'metrics': tunnel.metrics,
+    'protocol': tunnel.protocol,
+    'loglevel': tunnel.loglevel,
+    'edge-ip-version': tunnel.edge_ip_version | string,
+    'grace-period': tunnel.grace_period,
+} %}
+{% if tunnel.post_quantum | bool %}
+{%   set _ = config.update({'post-quantum': true}) %}
+{% endif %}
+{% if tunnel.region | default('') | length > 0 %}
+{%   set _ = config.update({'region': tunnel.region}) %}
+{% endif %}
+{% if tunnel.tags | default({}) | length > 0 %}
+{%   set tags = [] %}
+{%   for key, value in tunnel.tags.items() %}
+{%     set _ = tags.append(key ~ '=' ~ value) %}
+{%   endfor %}
+{%   set _ = config.update({'tag': tags}) %}
+{% endif %}
+{% if tunnel.mode == 'local' %}
+{%   set _ = config.update({'tunnel': tunnel.tunnel_id}) %}
+{%   if tunnel.origin_request | default({}) | length > 0 %}
+{%     set _ = config.update({'originRequest': tunnel.origin_request}) %}
+{%   endif %}
+{%   if tunnel.warp_routing | default(false) | bool %}
+{%     set _ = config.update({'warp-routing': {'enabled': true}}) %}
+{%   endif %}
+{%   set _ = config.update({'ingress': tunnel.ingress}) %}
+{% endif %}
+{% if __cloudflared_platform == 'windows' %}
+{%   set tunnel_dir = cloudflared_windows_config_dir ~ '\\' ~ tunnel.name %}
+{%   set _ = config.update({'log-directory': tunnel_dir ~ '\\logs'}) %}
+{%   if tunnel.mode == 'remote' %}
+{%     set _ = config.update({'token-file': tunnel_dir ~ '\\token'}) %}
+{%   else %}
+{%     set _ = config.update({'credentials-file': tunnel_dir ~ '\\credentials.json'}) %}
+{%   endif %}
+{% elif cloudflared_log_to_file | bool %}
+{%   set _ = config.update({'log-directory': '/var/log/cloudflared/' ~ tunnel.name}) %}
+{% endif %}
+# {{ ansible_managed }}
+{{ config | combine(tunnel.extra_config | default({})) | to_nice_yaml(indent=2, sort_keys=false) }}

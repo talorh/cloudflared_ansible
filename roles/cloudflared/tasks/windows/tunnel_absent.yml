@@ -1,0 +1,10 @@
+---
+- name: Remove the service for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_service:
+    name: "{{ __cloudflared_tunnel.service }}"
+    state: absent
+
+- name: Remove the configuration for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_file:
+    path: "{{ cloudflared_windows_config_dir }}\\{{ __cloudflared_tunnel.name }}"
+    state: absent

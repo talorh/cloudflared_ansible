@@ -1,0 +1,81 @@
+---
+- name: Create the directory for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.file:
+    path: "{{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}"
+    state: directory
+    owner: root
+    group: "{{ cloudflared_group }}"
+    mode: "0750"
+
+- name: Write the token for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.copy:
+    content: "{{ __cloudflared_secrets[__cloudflared_tunnel.name].token }}"
+    dest: "{{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}/token"
+    owner: root
+    group: root
+    mode: "0600"
+  register: __cloudflared_token_result
+  when: __cloudflared_tunnel.mode == 'remote'
+  no_log: true
+
+- name: Write the credentials for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.copy:
+    content: "{{ __cloudflared_secrets[__cloudflared_tunnel.name].credentials | to_json }}"
+    dest: "{{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}/credentials.json"
+    owner: root
+    group: root
+    mode: "0600"
+  register: __cloudflared_credentials_result
+  when: __cloudflared_tunnel.mode == 'local'
+  no_log: true
+
+- name: Remove the secret file the tunnel no longer uses
+  ansible.builtin.file:
+    path: >-
+      {{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}/{{
+      'credentials.json' if __cloudflared_tunnel.mode == 'remote' else 'token' }}
+    state: absent
+  register: __cloudflared_stale_secret_result
+
+- name: Write the configuration for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}/config.yml"
+    owner: root
+    group: "{{ cloudflared_group }}"
+    mode: "0640"
+    validate: >-
+      {{ __cloudflared_binary ~ ' tunnel --config %s ingress validate'
+         if __cloudflared_tunnel.mode == 'local' else omit }}
+  vars:
+    __cloudflared_platform: linux
+  register: __cloudflared_config_result
+
+- name: Install the systemd unit for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.template:
+    src: cloudflared.service.j2
+    dest: /etc/systemd/system/{{ __cloudflared_tunnel.service }}.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: __cloudflared_unit_result
+
+- name: Set the service state for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.systemd_service:
+    name: "{{ __cloudflared_tunnel.service }}.service"
+    enabled: "{{ __cloudflared_tunnel.enabled | bool }}"
+    state: >-
+      {{ 'stopped' if not __cloudflared_tunnel.enabled | bool
+         else 'restarted' if __cloudflared_restart_needed | bool
+         else 'started' }}
+    daemon_reload: "{{ __cloudflared_unit_result is changed }}"
+    no_block: "{{ not cloudflared_service_wait | bool }}"
+  when: not (ansible_check_mode and __cloudflared_unit_result is changed)
+  vars:
+    __cloudflared_restart_needed: >-
+      {{ __cloudflared_binary_changed | bool
+         or __cloudflared_token_result is changed
+         or __cloudflared_credentials_result is changed
+         or __cloudflared_stale_secret_result is changed
+         or __cloudflared_config_result is changed
+         or __cloudflared_unit_result is changed }}

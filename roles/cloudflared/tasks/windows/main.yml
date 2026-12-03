@@ -1,0 +1,61 @@
+---
+- name: Install and configure cloudflared
+  when: cloudflared_state == 'present'
+  block:
+    - name: Install cloudflared
+      ansible.builtin.import_tasks: install.yml
+      tags: [cloudflared, cloudflared.install, install]
+
+    - name: Retire the service created by "cloudflared service install"
+      ansible.windows.win_service:
+        name: Cloudflared
+        state: absent
+      when: cloudflared_remove_legacy_service | bool
+      tags: [cloudflared, cloudflared.service, configure]
+
+    - name: Create the configuration directory
+      ansible.builtin.import_tasks: config_dir.yml
+      tags: [cloudflared, cloudflared.configure, cloudflared.tunnels, configure]
+
+    - name: Configure and start each tunnel
+      ansible.builtin.include_tasks:
+        file: tunnel_present.yml
+        apply:
+          tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+      loop: "{{ __cloudflared_present_tunnels }}"
+      loop_control:
+        loop_var: __cloudflared_tunnel
+        label: "{{ __cloudflared_tunnel.name }}"
+      tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+
+    - name: Remove tunnels marked absent
+      ansible.builtin.include_tasks:
+        file: tunnel_absent.yml
+        apply:
+          tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+      loop: "{{ __cloudflared_tunnels | selectattr('state', 'eq', 'absent') }}"
+      loop_control:
+        loop_var: __cloudflared_tunnel
+        label: "{{ __cloudflared_tunnel.name }}"
+      tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+
+    - name: Remove tunnels that are no longer listed
+      ansible.builtin.import_tasks: purge.yml
+      when: cloudflared_purge_unmanaged_tunnels | bool
+      tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+
+    - name: Remove binaries from earlier versions
+      ansible.builtin.import_tasks: prune.yml
+      tags: [cloudflared, cloudflared.install, install]
+
+    - name: Confirm each tunnel is connected to the Cloudflare edge
+      ansible.builtin.import_tasks: verify.yml
+      when:
+        - cloudflared_verify_ready | bool
+        - not ansible_check_mode
+      tags: [cloudflared, cloudflared.verify, deploy]
+
+- name: Remove cloudflared
+  ansible.builtin.import_tasks: remove.yml
+  when: cloudflared_state == 'absent'
+  tags: [cloudflared, cloudflared.remove]

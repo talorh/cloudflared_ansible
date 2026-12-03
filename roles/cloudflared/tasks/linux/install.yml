@@ -1,0 +1,53 @@
+---
+- name: Configure the Cloudflare apt repository
+  ansible.builtin.import_tasks: repo_apt.yml
+  when:
+    - cloudflared_install_method == 'package'
+    - cloudflared_repo_manage | bool
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Configure the Cloudflare dnf repository
+  ansible.builtin.import_tasks: repo_dnf.yml
+  when:
+    - cloudflared_install_method == 'package'
+    - cloudflared_repo_manage | bool
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Install the cloudflared package with apt
+  ansible.builtin.apt:
+    name: "{{ 'cloudflared' if cloudflared_version == 'latest' else 'cloudflared=' ~ cloudflared_version }}"
+    state: "{{ 'latest' if cloudflared_version == 'latest' else 'present' }}"
+    allow_downgrade: true
+    update_cache: true
+    cache_valid_time: "{{ 0 if __cloudflared_apt_repo_changed | default(false) else 3600 }}"
+  register: __cloudflared_apt_package_result
+  when:
+    - cloudflared_install_method == 'package'
+    - ansible_facts['os_family'] == 'Debian'
+    - not (ansible_check_mode and __cloudflared_apt_repo_changed | default(false))
+
+- name: Install the cloudflared package on Red Hat family hosts
+  ansible.builtin.package:
+    name: "{{ 'cloudflared' if cloudflared_version == 'latest' else 'cloudflared-' ~ cloudflared_version }}"
+    state: "{{ 'latest' if cloudflared_version == 'latest' else 'present' }}"
+    allow_downgrade: true
+  register: __cloudflared_dnf_package_result
+  when:
+    - cloudflared_install_method == 'package'
+    - ansible_facts['os_family'] == 'RedHat'
+    - not (ansible_check_mode and __cloudflared_dnf_repo_changed | default(false))
+
+- name: Install the cloudflared release binary
+  ansible.builtin.import_tasks: binary.yml
+  when: cloudflared_install_method == 'binary'
+
+- name: Record which binary the services run
+  ansible.builtin.set_fact:
+    __cloudflared_binary: >-
+      {{ __cloudflared_package_binary if cloudflared_install_method == 'package' else '/usr/local/bin/cloudflared' }}
+    __cloudflared_binary_changed: >-
+      {{ __cloudflared_apt_package_result | default({}) is changed
+         or __cloudflared_dnf_package_result | default({}) is changed
+         or __cloudflared_binary_result | default({}) is changed }}
+  tags:
+    - always

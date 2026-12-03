@@ -1,0 +1,19 @@
+---
+- name: Remove cloudflared
+  hosts: all
+  gather_facts: false
+  vars:
+    cloudflared_state: absent
+  tasks:
+    - name: Apply the cloudflared role with state absent
+      ansible.builtin.include_role:
+        name: cloudflared
+
+    - name: Read any tunnel services left behind
+      ansible.windows.win_service_info:
+        name: cloudflared-*
+      register: cloudflared_test_services
+
+    - name: Check every tunnel service was removed
+      ansible.builtin.assert:
+        that: cloudflared_test_services.services | length == 0

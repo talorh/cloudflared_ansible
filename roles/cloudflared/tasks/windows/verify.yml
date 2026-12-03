@@ -1,0 +1,12 @@
+---
+- name: Wait for each tunnel to report a ready edge connection
+  ansible.windows.win_uri:
+    url: "http://{{ item.metrics | regex_replace('^(0\\.0\\.0\\.0|\\[::\\]|):', '127.0.0.1:') }}/ready"
+    status_code: 200
+  register: __cloudflared_ready
+  until: __cloudflared_ready.status_code == 200
+  retries: "{{ cloudflared_verify_retries }}"
+  delay: "{{ cloudflared_verify_delay }}"
+  loop: "{{ __cloudflared_present_tunnels | selectattr('enabled') }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.metrics }})"

@@ -1,0 +1,135 @@
+---
+- name: Check Windows is Server 2019, Windows 10 1809 or later
+  ansible.builtin.assert:
+    that: ansible_facts['distribution_version'] is version('10.0.17763', '>=')
+    fail_msg: cloudflared services need Windows build 17763 or later.
+    quiet: true
+  when: ansible_facts['os_family'] == 'Windows'
+
+- name: Check the version can be pinned for the install method
+  ansible.builtin.assert:
+    that: >-
+      cloudflared_version != 'latest'
+      or (cloudflared_install_method == 'package' and ansible_facts['os_family'] != 'Windows')
+    fail_msg: >-
+      cloudflared_version 'latest' only works with the package install method on
+      Linux. Set an exact release such as "2026.11.2".
+    quiet: true
+
+- name: Check cloudflared_sysctl_apply is true, false or auto
+  ansible.builtin.assert:
+    that: cloudflared_sysctl_apply | string | lower in ['true', 'false', 'yes', 'no', 'auto']
+    fail_msg: cloudflared_sysctl_apply must be true, false or auto, not "{{ cloudflared_sysctl_apply }}".
+    quiet: true
+
+- name: Check every tunnel has a valid, unique name
+  ansible.builtin.assert:
+    that:
+      - cloudflared_tunnels | selectattr('name', 'defined') | list | length == cloudflared_tunnels | length
+      - cloudflared_tunnels | map(attribute='name') | unique | length == cloudflared_tunnels | length
+      - cloudflared_tunnels | map(attribute='name') | reject('match', __cloudflared_tunnel_name_pattern) | length == 0
+      - "'update' not in cloudflared_tunnels | map(attribute='name')"
+    fail_msg: >-
+      Every tunnel needs a unique name of lower-case letters, digits, dots,
+      hyphens or underscores, at most 63 characters. "update" is reserved
+      because cloudflared-update.service belongs to "cloudflared service install".
+    quiet: true
+
+- name: Collect tunnel secrets
+  ansible.builtin.set_fact:
+    __cloudflared_secrets: >-
+      {%- set secrets = {} -%}
+      {%- set tokens = cloudflared_tunnel_tokens if cloudflared_tunnel_tokens is mapping
+            else (cloudflared_tunnel_tokens | default('', true) | trim or '{}') | from_json -%}
+      {%- set all_credentials = cloudflared_tunnel_credentials if cloudflared_tunnel_credentials is mapping
+            else (cloudflared_tunnel_credentials | default('', true) | trim or '{}') | from_json -%}
+      {%- for tunnel in cloudflared_tunnels -%}
+      {%-   set token = tunnel.token | default(tokens[tunnel.name] | default('', true), true) -%}
+      {%-   set credentials = tunnel.credentials | default(all_credentials[tunnel.name] | default({}, true), true) -%}
+      {%-   set _ = secrets.update({tunnel.name: {
+              'token': token | string | regex_replace('\s', ''),
+              'credentials': credentials if credentials is mapping else (credentials | string | trim or '{}') | from_json,
+            }}) -%}
+      {%- endfor -%}
+      {{ secrets }}
+  no_log: true
+
+- name: Build the tunnel list
+  ansible.builtin.set_fact:
+    __cloudflared_tunnels: >-
+      {%- set tunnels = [] -%}
+      {%- for tunnel in cloudflared_tunnels -%}
+      {%-   set secret = __cloudflared_secrets[tunnel.name] -%}
+      {%-   set public = tunnel | dict2items | rejectattr('key', 'in', ['token', 'credentials']) | items2dict -%}
+      {%-   set _ = tunnels.append(__cloudflared_tunnel_defaults_base | combine(cloudflared_tunnel_defaults, public, {
+              'state': tunnel.state | default('present'),
+              'enabled': tunnel.enabled | default(true) | bool,
+              'mode': 'remote' if secret.token | length > 0 else 'local',
+              'tunnel_id': tunnel.tunnel_id | default(secret.credentials.TunnelID | default('')),
+              'metrics': tunnel.metrics | default('127.0.0.1:' ~ (cloudflared_metrics_base_port | int + loop.index0)),
+              'service': __cloudflared_service_prefix ~ tunnel.name,
+            })) -%}
+      {%- endfor -%}
+      {{ tunnels }}
+  no_log: true
+
+- name: Split out the tunnels to keep
+  ansible.builtin.set_fact:
+    __cloudflared_present_tunnels: "{{ __cloudflared_tunnels | selectattr('state', 'eq', 'present') }}"
+
+- name: Check post-quantum tunnels do not use HTTP/2
+  ansible.builtin.assert:
+    that: not (item.post_quantum | bool and item.protocol == 'http2')
+    fail_msg: >-
+      Tunnel {{ item.name }} sets protocol http2, which cannot carry post-quantum
+      key agreement. Use protocol quic or auto, or set post_quantum false on it.
+    quiet: true
+  loop: "{{ __cloudflared_present_tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check metrics addresses do not clash
+  ansible.builtin.assert:
+    that: >-
+      __cloudflared_present_tunnels | map(attribute='metrics') | unique | length
+      == __cloudflared_present_tunnels | length
+    fail_msg: Two or more tunnels share a metrics address. Give each tunnel its own port.
+    quiet: true
+
+# no_log hides the reason on failure, so the task name says what is expected.
+- name: Check remotely managed tunnels have a well-formed token
+  ansible.builtin.assert:
+    that:
+      - __cloudflared_secrets[item.name].token is match('^[A-Za-z0-9+/_=-]+$')
+      - (__cloudflared_secrets[item.name].token | b64decode | from_json).keys() | intersect(['a', 't', 's']) | length == 3
+    quiet: true
+  loop: "{{ __cloudflared_present_tunnels | selectattr('mode', 'eq', 'remote') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Check locally managed tunnels have credentials with AccountTag, TunnelSecret and TunnelID
+  ansible.builtin.assert:
+    that:
+      - __cloudflared_secrets[item.name].credentials.keys() | intersect(['AccountTag', 'TunnelSecret', 'TunnelID']) | length == 3
+    quiet: true
+  loop: "{{ __cloudflared_present_tunnels | selectattr('mode', 'eq', 'local') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Check locally managed tunnels have a tunnel ID and ingress rules
+  ansible.builtin.assert:
+    that:
+      - item.tunnel_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      - item.ingress | default([]) | length > 0
+      - item.ingress | last is mapping
+      - item.ingress | last is not contains('hostname')
+      - item.ingress | last is not contains('path')
+    fail_msg: >-
+      Tunnel {{ item.name }} needs either a token, or a tunnel_id with ingress
+      rules ending in a catch-all such as "- service: http_status:404".
+    quiet: true
+  loop: "{{ __cloudflared_present_tunnels | selectattr('mode', 'eq', 'local') }}"
+  loop_control:
+    label: "{{ item.name }}"

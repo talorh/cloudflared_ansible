@@ -1,0 +1,75 @@
+---
+- name: Find tunnel units this role installed
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    patterns: "{{ __cloudflared_service_prefix }}*.service"
+    contains: "^# Managed by Ansible role cloudflared"
+  register: __cloudflared_installed_units
+
+- name: Stop and disable every managed tunnel
+  ansible.builtin.systemd_service:
+    name: "{{ item.path | basename }}"
+    state: stopped
+    enabled: false
+  loop: "{{ __cloudflared_installed_units.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Remove tunnel units, configuration, logs and kernel settings
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ __cloudflared_installed_units.files | map(attribute='path')
+       + [cloudflared_config_dir, '/var/log/cloudflared', '/etc/sysctl.d/90-cloudflared.conf'] }}
+  notify: Reload systemd
+
+- name: Remove the cloudflared package
+  ansible.builtin.package:
+    name: cloudflared
+    state: absent
+  when: cloudflared_install_method == 'package'
+
+- name: Remove the cloudflared release binary
+  ansible.builtin.file:
+    path: /usr/local/bin/cloudflared
+    state: absent
+  when: cloudflared_install_method == 'binary'
+
+- name: Remove the Cloudflare apt repository
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ __cloudflared_apt_source }}"
+    - "{{ __cloudflared_apt_keyring }}"
+  when:
+    - cloudflared_repo_manage | bool
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Remove the Cloudflare dnf repository
+  ansible.builtin.yum_repository:
+    name: cloudflared-stable
+    file: "{{ __cloudflared_rpm_repo_file }}"
+    state: absent
+  when:
+    - cloudflared_repo_manage | bool
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Remove the Cloudflare signing key file
+  ansible.builtin.file:
+    path: "{{ __cloudflared_rpm_key_path }}"
+    state: absent
+  when:
+    - cloudflared_repo_manage | bool
+    - ansible_facts['os_family'] == 'RedHat'
+
+- name: Remove the cloudflared user
+  ansible.builtin.user:
+    name: "{{ cloudflared_user }}"
+    state: absent
+
+- name: Remove the cloudflared group
+  ansible.builtin.group:
+    name: "{{ cloudflared_group }}"
+    state: absent

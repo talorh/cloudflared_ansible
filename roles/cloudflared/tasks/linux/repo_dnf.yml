@@ -1,0 +1,36 @@
+---
+- name: Download the Cloudflare package signing key
+  ansible.builtin.get_url:
+    url: "{{ cloudflared_repo_base_url }}/cloudflare-ascii-pubkey.gpg"
+    dest: "{{ __cloudflared_rpm_key_path }}"
+    checksum: "{{ cloudflared_repo_rpm_key_checksum }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: __cloudflared_rpm_key_result
+
+- name: Import the signing key after checking its fingerprint
+  ansible.builtin.rpm_key:
+    key: "{{ __cloudflared_rpm_key_path }}"
+    fingerprint: "{{ cloudflared_repo_gpg_fingerprint }}"
+    state: present
+  when: not (ansible_check_mode and __cloudflared_rpm_key_result is changed)
+
+- name: Add the cloudflared dnf repository
+  ansible.builtin.yum_repository:
+    name: cloudflared-stable
+    description: cloudflared-stable
+    file: "{{ __cloudflared_rpm_repo_file }}"
+    baseurl: "{{ cloudflared_repo_base_url }}/cloudflared/rpm"
+    gpgcheck: true
+    # Cloudflare signs repomd.xml with a key it does not publish, so metadata
+    # checks always fail. Packages are still checked against the key above.
+    repo_gpgcheck: false
+    gpgkey: "file://{{ __cloudflared_rpm_key_path }}"
+    enabled: true
+  register: __cloudflared_dnf_repo_result
+
+- name: Note whether the repository changed
+  ansible.builtin.set_fact:
+    __cloudflared_dnf_repo_changed: >-
+      {{ __cloudflared_rpm_key_result is changed or __cloudflared_dnf_repo_result is changed }}

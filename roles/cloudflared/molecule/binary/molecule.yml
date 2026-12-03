@@ -1,0 +1,60 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+    role-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+
+driver:
+  name: podman
+
+platforms:
+  - name: debian-13
+    image: docker.io/library/debian:13
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: ubuntu-2204
+    image: docker.io/library/ubuntu:22.04
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: rocky-10
+    image: quay.io/rockylinux/rockylinux:10
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: fedora-45
+    image: registry.fedoraproject.org/fedora:45
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+  playbooks:
+    converge: converge.yml
+    side_effect: side_effect.yml
+    verify: verify.yml
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - converge
+    - idempotence
+    - check
+    - verify
+    - side_effect
+    - destroy

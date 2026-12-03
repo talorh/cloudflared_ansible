@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+Types: deb
+URIs: {{ cloudflared_repo_base_url }}/cloudflared
+Suites: any
+Components: main
+Signed-By: {{ __cloudflared_apt_keyring }}

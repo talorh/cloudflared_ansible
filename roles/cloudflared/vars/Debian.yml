@@ -1,0 +1,8 @@
+---
+__cloudflared_package_binary: /usr/bin/cloudflared
+__cloudflared_nologin_shell: /usr/sbin/nologin
+__cloudflared_apt_keyring: /etc/apt/keyrings/cloudflare-main.gpg
+__cloudflared_apt_source: /etc/apt/sources.list.d/cloudflared.sources
+# apt refuses to run when one repository is listed twice with different keys.
+__cloudflared_apt_legacy_sources:
+  - /etc/apt/sources.list.d/cloudflared.list

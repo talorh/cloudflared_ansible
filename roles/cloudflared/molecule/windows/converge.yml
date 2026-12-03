@@ -1,0 +1,24 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - ../resources/vars.yml
+  vars:
+    cloudflared_verify_ready: false
+    cloudflared_tunnel_tokens:
+      remote-one: "{{ cloudflared_test_token }}"
+    cloudflared_tunnel_credentials:
+      local-one: "{{ cloudflared_test_credentials }}"
+    cloudflared_tunnels:
+      - name: remote-one
+      - name: local-one
+        metrics: 127.0.0.1:20300
+        ingress:
+          - hostname: app.example.com
+            service: http://127.0.0.1:8080
+          - service: http_status:404
+  tasks:
+    - name: Apply the cloudflared role
+      ansible.builtin.include_role:
+        name: cloudflared

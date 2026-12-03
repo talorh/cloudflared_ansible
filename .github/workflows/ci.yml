@@ -1,0 +1,84 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install linters
+        run: pip install ansible-core==2.22.1 ansible-lint==26.11.1 yamllint==1.38.0
+      - name: Install collections
+        run: ansible-galaxy collection install -r collections/requirements.yml -p collections
+      - name: Check tunnel secrets are encrypted
+        run: |
+          pip install pre-commit==4.7.0
+          pre-commit run no-plaintext-tunnel-secrets --all-files
+      - name: Run yamllint
+        run: yamllint .
+      - name: Run ansible-lint
+        run: ansible-lint
+      - name: Check playbook syntax
+        run: |
+          ansible-playbook --syntax-check -i inventory/linux.yml site.yml
+          ansible-playbook --syntax-check -i inventory/windows.yml site.yml
+
+  molecule:
+    needs: lint
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scenario: default, platform: debian-12 }
+          - { scenario: default, platform: debian-13 }
+          - { scenario: default, platform: ubuntu-2204 }
+          - { scenario: default, platform: ubuntu-2404 }
+          - { scenario: default, platform: ubuntu-2604 }
+          - { scenario: default, platform: rhel-9 }
+          - { scenario: default, platform: rhel-10 }
+          - { scenario: default, platform: rocky-9 }
+          - { scenario: default, platform: rocky-10 }
+          - { scenario: default, platform: alma-9 }
+          - { scenario: default, platform: alma-10 }
+          - { scenario: default, platform: centos-stream-9 }
+          - { scenario: default, platform: centos-stream-10 }
+          - { scenario: default, platform: fedora-43 }
+          - { scenario: default, platform: fedora-44 }
+          - { scenario: default, platform: fedora-45 }
+          - { scenario: binary, platform: debian-13 }
+          - { scenario: binary, platform: ubuntu-2204 }
+          - { scenario: binary, platform: rocky-10 }
+          - { scenario: binary, platform: fedora-45 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install Molecule
+        run: pip install ansible-core==2.22.1 molecule==26.12.0 "molecule-plugins[podman]==26.11.0"
+      - name: Run Molecule
+        working-directory: roles/cloudflared
+        run: molecule test -s ${{ matrix.scenario }} -p ${{ matrix.platform }}
+        env:
+          PY_COLORS: "1"
+          ANSIBLE_FORCE_COLOR: "1"

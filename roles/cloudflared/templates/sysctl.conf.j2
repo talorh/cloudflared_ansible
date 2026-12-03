@@ -1,0 +1,4 @@
+# {{ ansible_managed }}
+{% for key, value in __cloudflared_sysctl.items() %}
+{{ key }} = {{ value }}
+{% endfor %}

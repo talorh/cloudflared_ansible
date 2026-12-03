@@ -1,0 +1,12 @@
+---
+# Replace each {} with an encrypted JSON object keyed by tunnel name:
+#   ansible-vault encrypt_string --stdin-name cloudflared_tunnel_tokens
+# AAP can inject these two variables from a credential instead.
+cloudflared_tunnel_tokens: {}
+cloudflared_tunnel_credentials: {}
+
+cloudflared_purge_unmanaged_tunnels: true
+
+# Every host runs these tunnels, so each host is a replica of each one.
+cloudflared_tunnels:
+  - name: example-com

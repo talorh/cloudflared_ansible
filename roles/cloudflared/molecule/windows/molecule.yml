@@ -1,0 +1,52 @@
+---
+# Runs against an existing Windows host; containers cannot represent Windows
+# services. Set MOLECULE_WINDOWS_HOST, MOLECULE_WINDOWS_USER and
+# MOLECULE_WINDOWS_PASSWORD before running.
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+    role-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+
+driver:
+  name: default
+  options:
+    managed: false
+
+platforms:
+  - name: windows
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+  inventory:
+    hosts:
+      all:
+        hosts:
+          windows:
+            ansible_host: ${MOLECULE_WINDOWS_HOST}
+            ansible_user: ${MOLECULE_WINDOWS_USER}
+            ansible_password: ${MOLECULE_WINDOWS_PASSWORD}
+            ansible_connection: winrm
+            ansible_port: 5986
+            ansible_winrm_scheme: https
+            ansible_winrm_transport: ntlm
+            ansible_winrm_server_cert_validation: ${MOLECULE_WINDOWS_CERT_VALIDATION:-validate}
+  playbooks:
+    converge: converge.yml
+    verify: verify.yml
+    side_effect: side_effect.yml
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - converge
+    - idempotence
+    - check
+    - verify
+    - side_effect

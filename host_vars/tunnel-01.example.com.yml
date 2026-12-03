@@ -1,0 +1,26 @@
+---
+cloudflared_tunnel_defaults:
+  tags:
+    site: syd1
+
+cloudflared_tunnels:
+  - name: example-com
+
+  - name: example-org
+    protocol: http2
+    post_quantum: false
+    metrics: 127.0.0.1:20250
+
+  - name: intranet
+    tunnel_id: 11111111-2222-4333-8444-555555555555
+    origin_request:
+      connectTimeout: 10s
+    ingress:
+      - hostname: wiki.intranet.example.net
+        service: http://127.0.0.1:8080
+      - hostname: ssh.intranet.example.net
+        service: ssh://127.0.0.1:22
+      - service: http_status:404
+
+  - name: old-site
+    state: absent

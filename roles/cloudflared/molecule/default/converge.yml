@@ -1,0 +1,36 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - ../resources/vars.yml
+  vars:
+    cloudflared_service_wait: false
+    cloudflared_verify_ready: false
+    cloudflared_purge_unmanaged_tunnels: true
+    cloudflared_remove_legacy_service: true
+    cloudflared_tunnel_tokens:
+      remote-one: "{{ cloudflared_test_token }}"
+      remote-off: "{{ cloudflared_test_token }}"
+    cloudflared_tunnel_credentials:
+      local-one: "{{ cloudflared_test_credentials }}"
+    cloudflared_tunnels:
+      - name: remote-one
+        tags:
+          env: molecule
+      - name: local-one
+        metrics: 127.0.0.1:20300
+        origin_request:
+          connectTimeout: 10s
+        ingress:
+          - hostname: app.example.com
+            service: http://127.0.0.1:8080
+          - service: http_status:404
+      - name: remote-off
+        enabled: false
+      - name: retired
+        state: absent
+  tasks:
+    - name: Apply the cloudflared role
+      ansible.builtin.include_role:
+        name: cloudflared

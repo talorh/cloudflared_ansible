@@ -1,0 +1,55 @@
+---
+cloudflared_state: present
+
+cloudflared_install_method: package
+cloudflared_version: "2026.11.2"
+
+cloudflared_repo_manage: true
+cloudflared_repo_base_url: https://pkg.cloudflare.com
+cloudflared_repo_gpg_fingerprint: CC94B39C77AE7342A68B89628A682D308D4E5E73
+cloudflared_repo_apt_key_checksum: sha256:1bd95f4082b320d541bee351560fc2765aa9f9cd8efa4c9e32135e63f252721d
+cloudflared_repo_rpm_key_checksum: sha256:13cd7aecdf37b445eb5135e967c7913c7fd66f3bd7408a97630e2db257b86281
+
+cloudflared_binary_base_url: https://github.com/cloudflare/cloudflared/releases/download
+cloudflared_binary_checksum: ""
+cloudflared_binary_checksum_lookup: true
+
+cloudflared_user: cloudflared
+cloudflared_group: cloudflared
+cloudflared_config_dir: /etc/cloudflared
+
+cloudflared_tunnels: []
+cloudflared_tunnel_tokens: {}
+cloudflared_tunnel_credentials: {}
+cloudflared_tunnel_defaults:
+  protocol: auto
+  loglevel: info
+  edge_ip_version: auto
+  grace_period: 30s
+  post_quantum: true
+cloudflared_metrics_base_port: 20241
+cloudflared_purge_unmanaged_tunnels: false
+cloudflared_remove_legacy_service: false
+
+cloudflared_service_wait: true
+cloudflared_verify_ready: true
+cloudflared_verify_retries: 30
+cloudflared_verify_delay: 2
+
+cloudflared_systemd_timeout_start_sec: 60
+cloudflared_systemd_timeout_stop_sec: 45
+cloudflared_systemd_restart_sec: 5
+cloudflared_systemd_limit_nofile: 65536
+cloudflared_log_to_file: false
+
+cloudflared_sysctl_manage: true
+cloudflared_udp_buffer_size: 7500000
+cloudflared_icmp_proxy: true
+cloudflared_sysctl_apply: auto
+
+cloudflared_windows_install_dir: C:\Program Files\cloudflared
+cloudflared_windows_config_dir: C:\ProgramData\cloudflared
+cloudflared_windows_service_account: NT AUTHORITY\LocalService
+cloudflared_windows_service_privileges:
+  - SeChangeNotifyPrivilege
+cloudflared_windows_start_mode: delayed

@@ -1,0 +1,51 @@
+---
+- name: Use a pinned checksum when one is known
+  ansible.builtin.set_fact:
+    __cloudflared_checksum: >-
+      {{ cloudflared_binary_checksum | regex_replace('^sha256:', '')
+         or __cloudflared_known_checksums[cloudflared_version][__cloudflared_asset] | default('') }}
+
+- name: Note which version still needs a checksum
+  ansible.builtin.set_fact:
+    __cloudflared_lookup_version: >-
+      {{ cloudflared_version
+         if __cloudflared_checksum | length == 0 and cloudflared_binary_checksum_lookup | bool
+         else '' }}
+
+# Hosts can run different versions, so look up each one once rather than
+# trusting the first host's answer for all of them.
+- name: Look up release checksums from GitHub
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/cloudflare/cloudflared/releases/tags/{{ item }}
+    headers:
+      Accept: application/vnd.github+json
+    return_content: true
+  register: __cloudflared_release
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+  loop: >-
+    {{ ansible_play_hosts
+       | map('extract', hostvars)
+       | map(attribute='__cloudflared_lookup_version', default='')
+       | select | unique | list }}
+
+- name: Use the checksum GitHub reports for the asset
+  ansible.builtin.set_fact:
+    __cloudflared_checksum: >-
+      {{ (__cloudflared_release.results
+          | selectattr('item', 'eq', __cloudflared_lookup_version)
+          | map(attribute='json.assets') | first | default([])
+          | selectattr('name', 'eq', __cloudflared_asset)
+          | map(attribute='digest') | first | default(''))
+         | regex_replace('^sha256:', '') }}
+  when: __cloudflared_lookup_version | length > 0
+
+- name: Check a checksum is available before downloading
+  ansible.builtin.assert:
+    that: __cloudflared_checksum is match('^[0-9a-f]{64}$')
+    fail_msg: >-
+      No SHA-256 is known for {{ __cloudflared_asset }} {{ cloudflared_version }}.
+      Set cloudflared_binary_checksum, or allow the GitHub lookup.
+    quiet: true

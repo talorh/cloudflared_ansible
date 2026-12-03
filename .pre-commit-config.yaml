@@ -1,0 +1,30 @@
+---
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+
+  - repo: https://github.com/ansible/ansible-lint
+    rev: v26.11.1
+    hooks:
+      - id: ansible-lint
+
+  - repo: local
+    hooks:
+      - id: no-plaintext-tunnel-secrets
+        name: Check tunnel secrets are encrypted
+        entry: >-
+          sh -c 'if grep -nE "eyJhIjoi|TunnelSecret" "$@"; then
+          echo "Plaintext tunnel secret. Encrypt it with ansible-vault encrypt_string."; exit 1; fi' --
+        language: system
+        files: ^(group_vars|host_vars)/

@@ -1,0 +1,14 @@
+---
+profile: production
+strict: true
+offline: true
+exclude_paths:
+  - .ansible/
+  - .cache/
+  - collections/ansible_collections/
+  - .github/
+kinds:
+  - playbook: site.yml
+  - tasks: "roles/*/tasks/**/*.yml"
+  - vars: "roles/*/vars/*.yml"
+  - vars: "roles/*/molecule/resources/vars.yml"

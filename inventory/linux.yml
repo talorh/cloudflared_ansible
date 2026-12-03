@@ -1,0 +1,7 @@
+---
+cloudflared_linux:
+  hosts:
+    tunnel-01.example.com:
+    tunnel-02.example.com:
+  vars:
+    ansible_user: ansible

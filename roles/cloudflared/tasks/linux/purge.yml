@@ -1,0 +1,28 @@
+---
+- name: Find tunnel units this role installed
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    patterns: "{{ __cloudflared_service_prefix }}*.service"
+    contains: "^# Managed by Ansible role cloudflared"
+  register: __cloudflared_installed_units
+
+- name: Work out which installed tunnels are no longer listed
+  ansible.builtin.set_fact:
+    __cloudflared_orphans: >-
+      {{ __cloudflared_installed_units.files
+         | map(attribute='path') | map('basename')
+         | map('regex_replace', '^' ~ __cloudflared_service_prefix ~ '(.*)\.service$', '\1')
+         | difference(cloudflared_tunnels | map(attribute='name')) }}
+
+- name: Remove tunnels that are no longer listed
+  ansible.builtin.include_tasks:
+    file: tunnel_absent.yml
+    apply:
+      tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+  loop: "{{ __cloudflared_orphans }}"
+  loop_control:
+    loop_var: __cloudflared_orphan
+  vars:
+    __cloudflared_tunnel:
+      name: "{{ __cloudflared_orphan }}"
+      service: "{{ __cloudflared_service_prefix }}{{ __cloudflared_orphan }}"

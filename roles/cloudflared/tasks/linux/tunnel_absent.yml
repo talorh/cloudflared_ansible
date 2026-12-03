@@ -1,0 +1,21 @@
+---
+- name: Check whether the unit is installed for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.stat:
+    path: /etc/systemd/system/{{ __cloudflared_tunnel.service }}.service
+  register: __cloudflared_absent_unit
+
+- name: Stop and disable the service for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.systemd_service:
+    name: "{{ __cloudflared_tunnel.service }}.service"
+    state: stopped
+    enabled: false
+  when: __cloudflared_absent_unit.stat.exists
+
+- name: Remove the unit and configuration for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/{{ __cloudflared_tunnel.service }}.service
+    - "{{ cloudflared_config_dir }}/{{ __cloudflared_tunnel.name }}"
+  notify: Reload systemd

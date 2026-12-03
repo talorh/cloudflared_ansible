@@ -1,0 +1,39 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: true
+  gather_subset: [min]
+  vars_files:
+    - ../../defaults/main.yml
+    - ../../vars/main.yml
+  tasks:
+    - name: Inspect the release binary
+      ansible.builtin.stat:
+        path: /usr/local/bin/cloudflared
+        checksum_algorithm: sha256
+      register: cloudflared_test_binary
+
+    - name: Check the binary matches the pinned release checksum
+      ansible.builtin.assert:
+        that:
+          - cloudflared_test_binary.stat.mode == '0755'
+          - cloudflared_test_binary.stat.checksum == __cloudflared_known_checksums[cloudflared_version][asset]
+      vars:
+        asset: "{{ __cloudflared_linux_assets[ansible_facts['architecture']] }}"
+
+    - name: Check no repository was configured
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/apt/sources.list.d/cloudflared.sources
+        - /etc/yum.repos.d/cloudflared.repo
+      register: cloudflared_test_repos
+      failed_when: cloudflared_test_repos.stat.exists
+
+    - name: Wait for the tunnel to write its rotating log file
+      ansible.builtin.stat:
+        path: /var/log/cloudflared/remote-one/cloudflared.log
+      register: cloudflared_test_logfile
+      until: cloudflared_test_logfile.stat.exists
+      retries: 30
+      delay: 2

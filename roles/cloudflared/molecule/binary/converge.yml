@@ -1,0 +1,19 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - ../resources/vars.yml
+  vars:
+    cloudflared_install_method: binary
+    cloudflared_service_wait: false
+    cloudflared_verify_ready: false
+    cloudflared_log_to_file: true
+    cloudflared_tunnel_tokens:
+      remote-one: "{{ cloudflared_test_token }}"
+    cloudflared_tunnels:
+      - name: remote-one
+  tasks:
+    - name: Apply the cloudflared role
+      ansible.builtin.include_role:
+        name: cloudflared

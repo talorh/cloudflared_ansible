@@ -1,0 +1,13 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Apply cloudflared kernel settings
+  ansible.builtin.command:
+    cmd: /usr/lib/systemd/systemd-sysctl /etc/sysctl.d/90-cloudflared.conf
+  changed_when: true
+  when: >-
+    cloudflared_sysctl_apply | bool if cloudflared_sysctl_apply | string != 'auto'
+    else ansible_facts['virtualization_role'] | default('') != 'guest'
+    or ansible_facts['virtualization_type'] | default('') not in __cloudflared_container_types

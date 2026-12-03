@@ -1,0 +1,133 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - ../../defaults/main.yml
+  tasks:
+    - name: Read the installed version
+      ansible.builtin.command: cloudflared --version
+      register: cloudflared_test_version
+      changed_when: false
+
+    - name: Check the pinned version is installed
+      ansible.builtin.assert:
+        that: cloudflared_version in cloudflared_test_version.stdout
+
+    - name: Read the cloudflared account
+      ansible.builtin.getent:
+        database: passwd
+        key: cloudflared
+
+    - name: Check the account cannot log in
+      ansible.builtin.assert:
+        that: ansible_facts.getent_passwd.cloudflared[5] is search('nologin$')
+
+    - name: Inspect secret and configuration files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/cloudflared/remote-one/token
+        - /etc/cloudflared/local-one/credentials.json
+        - /etc/cloudflared/remote-one/config.yml
+        - /etc/cloudflared/local-one/token
+        - /etc/cloudflared/retired
+        - /etc/systemd/system/cloudflared.service
+        - /etc/systemd/system/cloudflared-stale.service
+      register: cloudflared_test_files
+
+    - name: Check secrets are root-only, configuration is group-readable and stale files are gone
+      ansible.builtin.assert:
+        that:
+          - cloudflared_test_files.results[0].stat.mode == '0600' and cloudflared_test_files.results[0].stat.pw_name == 'root'
+          - cloudflared_test_files.results[1].stat.mode == '0600' and cloudflared_test_files.results[1].stat.pw_name == 'root'
+          - cloudflared_test_files.results[2].stat.mode == '0640' and cloudflared_test_files.results[2].stat.gr_name == 'cloudflared'
+          - not cloudflared_test_files.results[3].stat.exists
+          - not cloudflared_test_files.results[4].stat.exists
+          - not cloudflared_test_files.results[5].stat.exists
+          - not cloudflared_test_files.results[6].stat.exists
+
+    - name: Read the tunnel configurations
+      ansible.builtin.slurp:
+        src: /etc/cloudflared/{{ item }}/config.yml
+      loop: [remote-one, local-one]
+      register: cloudflared_test_configs
+
+    - name: Check the rendered configurations
+      ansible.builtin.assert:
+        that:
+          - remote.metrics == '127.0.0.1:20241'
+          - remote.tag == ['env=molecule']
+          - remote['post-quantum'] is sameas true
+          - remote.ingress is not defined
+          - local.tunnel == '00000000-0000-4000-8000-000000000002'
+          - local.metrics == '127.0.0.1:20300'
+          - local.originRequest.connectTimeout == '10s'
+          - local.ingress | length == 2
+      vars:
+        remote: "{{ cloudflared_test_configs.results[0].content | b64decode | from_yaml }}"
+        local: "{{ cloudflared_test_configs.results[1].content | b64decode | from_yaml }}"
+
+    - name: Check the units pass systemd-analyze verify
+      ansible.builtin.command: systemd-analyze verify /etc/systemd/system/cloudflared-{{ item }}.service
+      loop: [remote-one, local-one, remote-off]
+      changed_when: false
+
+    - name: Score the sandboxing of each unit
+      ansible.builtin.command: systemd-analyze security --no-pager cloudflared-{{ item }}.service
+      loop: [remote-one, local-one]
+      register: cloudflared_test_security
+      changed_when: false
+
+    - name: Check every unit scores 2.0 or lower on exposure
+      ansible.builtin.assert:
+        that: >-
+          (item.stdout | regex_findall('exposure level for [^:]+: ([0-9.]+)') | first | float) <= 2.0
+        fail_msg: "{{ item.stdout_lines | last }}"
+      loop: "{{ cloudflared_test_security.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read service states
+      ansible.builtin.service_facts:
+
+    - name: Check enabled tunnels run and the disabled one does not
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['cloudflared-remote-one.service'].status == 'enabled'
+          - ansible_facts.services['cloudflared-local-one.service'].status == 'enabled'
+          - ansible_facts.services['cloudflared-remote-off.service'].status == 'disabled'
+          - ansible_facts.services['cloudflared-remote-off.service'].state != 'running'
+
+    # A connection attempt is logged only after the sandbox, the credential and
+    # the configuration have all been accepted.
+    - name: Wait for each tunnel to attempt an edge connection
+      ansible.builtin.command: journalctl --no-pager -u cloudflared-{{ item }}.service
+      register: cloudflared_test_journal
+      until: cloudflared_test_journal.stdout is search('connIndex=0')
+      retries: 30
+      delay: 2
+      changed_when: false
+      loop: [remote-one, local-one]
+
+    - name: Check the sandbox did not block startup
+      ansible.builtin.assert:
+        that: item.stdout is not search('status=2[0-9][0-9]/')
+        fail_msg: "{{ item.stdout_lines[-10:] }}"
+      loop: "{{ cloudflared_test_journal.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the persisted kernel settings
+      ansible.builtin.slurp:
+        src: /etc/sysctl.d/90-cloudflared.conf
+      register: cloudflared_test_sysctl
+
+    - name: Check UDP buffers and the ICMP group range are persisted
+      ansible.builtin.assert:
+        that:
+          - settings['net.core.rmem_max'] | int >= 7500000
+          - settings['net.core.wmem_max'] | int >= 7500000
+          - settings['net.ipv4.ping_group_range'] is defined
+      vars:
+        settings: "{{ dict(cloudflared_test_sysctl.content | b64decode | split('\n') | select('search', ' = ') | map('split', ' = ')) }}"

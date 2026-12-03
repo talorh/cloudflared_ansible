@@ -1,0 +1,45 @@
+---
+- name: Install apt transport prerequisites
+  ansible.builtin.apt:
+    name: ca-certificates
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Remove one-line cloudflared sources from older install guides
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ __cloudflared_apt_legacy_sources }}"
+
+- name: Create the apt keyring directory
+  ansible.builtin.file:
+    path: "{{ __cloudflared_apt_keyring | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the Cloudflare package signing key
+  ansible.builtin.get_url:
+    url: "{{ cloudflared_repo_base_url }}/cloudflare-main.gpg"
+    dest: "{{ __cloudflared_apt_keyring }}"
+    checksum: "{{ cloudflared_repo_apt_key_checksum }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: __cloudflared_apt_key_result
+
+- name: Add the cloudflared apt source
+  ansible.builtin.template:
+    src: cloudflared.sources.j2
+    dest: "{{ __cloudflared_apt_source }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: __cloudflared_apt_source_result
+
+- name: Note whether the repository changed
+  ansible.builtin.set_fact:
+    __cloudflared_apt_repo_changed: >-
+      {{ __cloudflared_apt_key_result is changed or __cloudflared_apt_source_result is changed }}

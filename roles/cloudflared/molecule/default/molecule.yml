@@ -1,0 +1,137 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+    role-file: ${MOLECULE_SCENARIO_DIRECTORY}/../requirements.yml
+
+driver:
+  name: podman
+
+platforms:
+  - name: debian-12
+    image: docker.io/library/debian:12
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: debian-13
+    image: docker.io/library/debian:13
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: ubuntu-2204
+    image: docker.io/library/ubuntu:22.04
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: ubuntu-2404
+    image: docker.io/library/ubuntu:24.04
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: ubuntu-2604
+    image: docker.io/library/ubuntu:26.04
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: rhel-9
+    image: registry.access.redhat.com/ubi9/ubi-init
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: rhel-10
+    image: registry.access.redhat.com/ubi10/ubi-init
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: rocky-9
+    image: quay.io/rockylinux/rockylinux:9
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: rocky-10
+    image: quay.io/rockylinux/rockylinux:10
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: alma-9
+    image: docker.io/library/almalinux:9
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: alma-10
+    image: docker.io/library/almalinux:10
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: centos-stream-9
+    image: quay.io/centos/centos:stream9
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: centos-stream-10
+    image: quay.io/centos/centos:stream10
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: fedora-43
+    image: registry.fedoraproject.org/fedora:43
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: fedora-44
+    image: registry.fedoraproject.org/fedora:44
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+  - name: fedora-45
+    image: registry.fedoraproject.org/fedora:45
+    dockerfile: ../resources/Dockerfile.j2
+    pre_build_image: false
+    systemd: always
+    command: /sbin/init
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+  config_options:
+    defaults:
+      callback_result_format: yaml
+  playbooks:
+    prepare: prepare.yml
+    converge: converge.yml
+    verify: verify.yml
+    side_effect: side_effect.yml
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - check
+    - verify
+    - side_effect
+    - destroy

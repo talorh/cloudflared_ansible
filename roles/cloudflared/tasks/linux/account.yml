@@ -1,0 +1,17 @@
+---
+- name: Create the cloudflared group
+  ansible.builtin.group:
+    name: "{{ cloudflared_group }}"
+    system: true
+    state: present
+
+- name: Create the cloudflared user
+  ansible.builtin.user:
+    name: "{{ cloudflared_user }}"
+    group: "{{ cloudflared_group }}"
+    comment: Cloudflare Tunnel connector
+    system: true
+    shell: "{{ __cloudflared_nologin_shell }}"
+    home: /nonexistent
+    create_home: false
+    state: present

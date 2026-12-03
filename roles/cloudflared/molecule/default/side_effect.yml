@@ -1,0 +1,52 @@
+---
+- name: Remove cloudflared
+  hosts: all
+  gather_facts: false
+  vars:
+    cloudflared_state: absent
+  tasks:
+    - name: Apply the cloudflared role with state absent
+      ansible.builtin.include_role:
+        name: cloudflared
+
+- name: Check nothing is left behind
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Look for files the role creates
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /usr/bin/cloudflared
+        - /etc/cloudflared
+        - /etc/systemd/system/cloudflared-remote-one.service
+        - /etc/systemd/system/cloudflared-local-one.service
+        - /etc/systemd/system/cloudflared-remote-off.service
+        - /etc/sysctl.d/90-cloudflared.conf
+        - /etc/apt/keyrings/cloudflare-main.gpg
+        - /etc/apt/sources.list.d/cloudflared.sources
+        - /etc/pki/rpm-gpg/cloudflare-main.asc
+        - /etc/yum.repos.d/cloudflared.repo
+      register: cloudflared_test_leftovers
+      failed_when: cloudflared_test_leftovers.stat.exists
+
+    - name: Check the cloudflared package is not installed
+      ansible.builtin.command: >-
+        {{ 'dpkg-query -W -f=${db:Status-Status} cloudflared'
+           if ansible_facts['os_family'] == 'Debian' else 'rpm -q cloudflared' }}
+      register: cloudflared_test_package
+      changed_when: false
+      failed_when: >-
+        cloudflared_test_package.stdout == 'installed'
+        if ansible_facts['os_family'] == 'Debian'
+        else cloudflared_test_package.rc == 0
+
+    - name: Look for the cloudflared account
+      ansible.builtin.getent:
+        database: passwd
+        key: cloudflared
+        fail_key: false
+
+    - name: Check the account was removed
+      ansible.builtin.assert:
+        that: ansible_facts.getent_passwd.cloudflared is none

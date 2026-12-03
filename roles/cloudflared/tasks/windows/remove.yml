@@ -1,0 +1,24 @@
+---
+- name: Find tunnel services this role registered
+  ansible.windows.win_service_info:
+    name: "{{ __cloudflared_service_prefix }}*"
+  register: __cloudflared_installed_services
+
+- name: Remove every managed tunnel service
+  ansible.windows.win_service:
+    name: "{{ item.name }}"
+    state: absent
+  loop: >-
+    {{ __cloudflared_installed_services.services
+       | selectattr('description', 'string')
+       | selectattr('description', 'search', 'managed by Ansible role cloudflared') }}
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Remove the cloudflared binaries and configuration
+  ansible.windows.win_file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ cloudflared_windows_config_dir }}"
+    - "{{ cloudflared_windows_install_dir }}"

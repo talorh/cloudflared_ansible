@@ -1,0 +1,76 @@
+# Secrets. Commit them only as ansible-vault encrypted values.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.token
+*token*.txt
+credentials.json
+*credentials*.json
+cert.pem
+.vault_pass*
+.vault-pass*
+vault_pass*
+vault-password*
+*.vault_pass
+secrets.yml
+secrets.yaml
+*.secret
+*.secrets
+.env
+.env.*
+!.env.example
+.envrc
+.netrc
+.pypirc
+*.kdbx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ovpn
+kubeconfig*
+.aws/
+.azure/
+.gcloud/
+
+# Ansible run artefacts
+*.retry
+.ansible/
+.cache/
+collections/ansible_collections/
+roles/*/files/*.tar.gz
+fact_cache/
+*.log
+
+# Local test playbooks and scratch inventories
+tests/
+inventory/local*.yml
+inventory/*.local.yml
+host_vars/*.local.yml
+
+# Molecule
+.molecule/
+molecule/**/.cache/
+
+# Execution environment build output
+context/
+_build/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.tox/
+.pytest_cache/
+*.egg-info/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

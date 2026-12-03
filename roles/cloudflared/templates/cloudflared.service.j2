@@ -1,0 +1,63 @@
+# Managed by Ansible role cloudflared. Local changes will be overwritten.
+{% set tunnel = __cloudflared_tunnel %}
+{% set tunnel_dir = cloudflared_config_dir ~ '/' ~ tunnel.name %}
+[Unit]
+Description=Cloudflare Tunnel connector ({{ tunnel.name }})
+Documentation=https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User={{ cloudflared_user }}
+Group={{ cloudflared_group }}
+ExecStart={{ __cloudflared_binary }} --no-autoupdate --config {{ tunnel_dir }}/config.yml tunnel run
+{% if tunnel.mode == 'remote' %}
+LoadCredential=token:{{ tunnel_dir }}/token
+Environment=TUNNEL_TOKEN_FILE=/run/credentials/%n/token
+{% else %}
+LoadCredential=credentials.json:{{ tunnel_dir }}/credentials.json
+Environment=TUNNEL_CRED_FILE=/run/credentials/%n/credentials.json
+{% endif %}
+Restart=on-failure
+RestartSec={{ cloudflared_systemd_restart_sec }}
+TimeoutStartSec={{ cloudflared_systemd_timeout_start_sec }}
+TimeoutStopSec={{ cloudflared_systemd_timeout_stop_sec }}
+LimitNOFILE={{ cloudflared_systemd_limit_nofile }}
+{% if cloudflared_log_to_file | bool %}
+LogsDirectory=cloudflared/{{ tunnel.name }}
+LogsDirectoryMode=0750
+{% endif %}
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

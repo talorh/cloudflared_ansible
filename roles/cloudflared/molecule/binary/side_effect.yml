@@ -1,0 +1,37 @@
+---
+- name: Remove cloudflared
+  hosts: all
+  gather_facts: false
+  vars:
+    cloudflared_state: absent
+    cloudflared_install_method: binary
+  tasks:
+    - name: Apply the cloudflared role with state absent
+      ansible.builtin.include_role:
+        name: cloudflared
+
+- name: Check nothing is left behind
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Look for files the role creates
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /usr/local/bin/cloudflared
+        - /etc/cloudflared
+        - /etc/systemd/system/cloudflared-remote-one.service
+        - /etc/sysctl.d/90-cloudflared.conf
+        - /var/log/cloudflared
+      register: cloudflared_test_leftovers
+      failed_when: cloudflared_test_leftovers.stat.exists
+
+    - name: Look for the cloudflared account
+      ansible.builtin.getent:
+        database: passwd
+        key: cloudflared
+        fail_key: false
+
+    - name: Check the account was removed
+      ansible.builtin.assert:
+        that: ansible_facts.getent_passwd.cloudflared is none

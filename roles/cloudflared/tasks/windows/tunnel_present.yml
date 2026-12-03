@@ -1,0 +1,108 @@
+---
+- name: Set paths for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.builtin.set_fact:
+    __cloudflared_tunnel_dir: "{{ cloudflared_windows_config_dir }}\\{{ __cloudflared_tunnel.name }}"
+    __cloudflared_service_sid: NT SERVICE\{{ __cloudflared_tunnel.service }}
+
+- name: Create the directories for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ __cloudflared_tunnel_dir }}"
+    - "{{ __cloudflared_tunnel_dir }}\\logs"
+
+- name: Write the token for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_copy:
+    content: "{{ __cloudflared_secrets[__cloudflared_tunnel.name].token }}"
+    dest: "{{ __cloudflared_tunnel_dir }}\\token"
+  register: __cloudflared_token_result
+  when: __cloudflared_tunnel.mode == 'remote'
+  no_log: true
+
+- name: Write the credentials for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_copy:
+    content: "{{ __cloudflared_secrets[__cloudflared_tunnel.name].credentials | to_json }}"
+    dest: "{{ __cloudflared_tunnel_dir }}\\credentials.json"
+  register: __cloudflared_credentials_result
+  when: __cloudflared_tunnel.mode == 'local'
+  no_log: true
+
+- name: Remove the secret file the tunnel no longer uses
+  ansible.windows.win_file:
+    path: >-
+      {{ __cloudflared_tunnel_dir }}\{{
+      'credentials.json' if __cloudflared_tunnel.mode == 'remote' else 'token' }}
+    state: absent
+  register: __cloudflared_stale_secret_result
+
+- name: Write the configuration for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_template:
+    src: config.yml.j2
+    dest: "{{ __cloudflared_tunnel_dir }}\\config.yml"
+  vars:
+    __cloudflared_platform: windows
+  register: __cloudflared_config_result
+
+- name: Register the service for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_service:
+    name: "{{ __cloudflared_tunnel.service }}"
+    display_name: Cloudflare Tunnel ({{ __cloudflared_tunnel.name }})
+    description: Cloudflare Tunnel connector ({{ __cloudflared_tunnel.name }}), managed by Ansible role cloudflared
+    path: >-
+      "{{ __cloudflared_binary }}" --no-autoupdate
+      --config "{{ __cloudflared_tunnel_dir }}\config.yml" tunnel run
+    username: "{{ cloudflared_windows_service_account }}"
+    sid_info: unrestricted
+    required_privileges: "{{ cloudflared_windows_service_privileges }}"
+    start_mode: "{{ cloudflared_windows_start_mode if __cloudflared_tunnel.enabled | bool else 'disabled' }}"
+    failure_actions:
+      - type: restart
+        delay_ms: 5000
+      - type: restart
+        delay_ms: 15000
+      - type: restart
+        delay_ms: 60000
+    failure_reset_period_sec: 86400
+    failure_actions_on_non_crash_failure: true
+  register: __cloudflared_service_result
+
+# The per-service SID only exists once the service is registered.
+- name: Grant the service read access to the configuration of tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_acl:
+    path: "{{ __cloudflared_tunnel_dir }}"
+    user: "{{ __cloudflared_service_sid }}"
+    rights: ReadAndExecute
+    type: allow
+    inherit: ContainerInherit, ObjectInherit
+    propagation: None
+    state: present
+  when: not (ansible_check_mode and __cloudflared_service_result is changed)
+
+- name: Grant the service write access to the logs of tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_acl:
+    path: "{{ __cloudflared_tunnel_dir }}\\logs"
+    user: "{{ __cloudflared_service_sid }}"
+    rights: Modify
+    type: allow
+    inherit: ContainerInherit, ObjectInherit
+    propagation: None
+    state: present
+  when: not (ansible_check_mode and __cloudflared_service_result is changed)
+
+- name: Set the service state for tunnel {{ __cloudflared_tunnel.name }}
+  ansible.windows.win_service:
+    name: "{{ __cloudflared_tunnel.service }}"
+    state: >-
+      {{ 'stopped' if not __cloudflared_tunnel.enabled | bool
+         else 'restarted' if __cloudflared_restart_needed | bool
+         else 'started' }}
+  vars:
+    __cloudflared_restart_needed: >-
+      {{ __cloudflared_binary_changed | bool
+         or __cloudflared_token_result is changed
+         or __cloudflared_credentials_result is changed
+         or __cloudflared_stale_secret_result is changed
+         or __cloudflared_config_result is changed
+         or __cloudflared_service_result is changed }}
+  when: not (ansible_check_mode and __cloudflared_service_result is changed)

@@ -1,0 +1,5 @@
+---
+__cloudflared_package_binary: /usr/bin/cloudflared
+__cloudflared_nologin_shell: /usr/sbin/nologin
+__cloudflared_rpm_key_path: /etc/pki/rpm-gpg/cloudflare-main.asc
+__cloudflared_rpm_repo_file: cloudflared

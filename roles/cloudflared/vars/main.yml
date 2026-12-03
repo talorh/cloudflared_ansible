@@ -1,0 +1,53 @@
+---
+# Locked values. Role vars outrank group_vars, so nothing tunable lives here.
+
+__cloudflared_tunnel_name_pattern: '^[a-z0-9][a-z0-9._-]{0,62}$'
+
+__cloudflared_service_prefix: cloudflared-
+
+# cloudflared_tunnel_defaults is merged over this, so a partial override still
+# gives the config template every key it needs.
+__cloudflared_tunnel_defaults_base:
+  protocol: auto
+  loglevel: info
+  edge_ip_version: auto
+  grace_period: 30s
+  post_quantum: true
+
+__cloudflared_container_types: [container, docker, podman, lxc, containerd, systemd-nspawn, openvz]
+
+__cloudflared_linux_assets:
+  x86_64: cloudflared-linux-amd64
+  amd64: cloudflared-linux-amd64
+  aarch64: cloudflared-linux-arm64
+  arm64: cloudflared-linux-arm64
+  armv7l: cloudflared-linux-armhf
+  armv6l: cloudflared-linux-arm
+  i386: cloudflared-linux-386
+  i686: cloudflared-linux-386
+
+# No native Windows ARM64 build exists; the x64 build runs under emulation.
+__cloudflared_windows_assets:
+  x86_64: cloudflared-windows-amd64.exe
+  arm64: cloudflared-windows-amd64.exe
+  i386: cloudflared-windows-386.exe
+
+# From the release notes. Saves a GitHub API call for the default version.
+__cloudflared_known_checksums:
+  "2026.11.2":
+    cloudflared-linux-amd64: 56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf
+    cloudflared-linux-arm64: 04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281
+    cloudflared-linux-arm: d219494581180764c6d2454409691bb06879d01b43cdeae12476070a7e4e4762
+    cloudflared-linux-armhf: ab8dda127892266ef25d9787ea43be2314832204e2e32272901ae36010454684
+    cloudflared-linux-386: 6bfb8ee3731194223d9a07f4a70f52c203525db5cccccbd55647a0d3c01641b1
+    cloudflared-windows-amd64.exe: 555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113
+    cloudflared-windows-386.exe: 272154d4b8a83a2a9bd55502ab27e721838c42772396751eb5a5fc4739c9f23a
+
+__cloudflared_supported_platforms:
+  Debian: ["12", "13"]
+  Ubuntu: ["22", "24", "26"]
+  RedHat: ["9", "10"]
+  Rocky: ["9", "10"]
+  AlmaLinux: ["9", "10"]
+  CentOS: ["9", "10"]
+  Fedora: ["43", "44", "45"]

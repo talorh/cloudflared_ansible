@@ -1,0 +1,28 @@
+---
+- name: Find tunnel services this role registered
+  ansible.windows.win_service_info:
+    name: "{{ __cloudflared_service_prefix }}*"
+  register: __cloudflared_installed_services
+
+- name: Work out which registered tunnels are no longer listed
+  ansible.builtin.set_fact:
+    __cloudflared_orphans: >-
+      {{ __cloudflared_installed_services.services
+         | selectattr('description', 'string')
+         | selectattr('description', 'search', 'managed by Ansible role cloudflared')
+         | map(attribute='name')
+         | map('regex_replace', '^' ~ __cloudflared_service_prefix, '')
+         | difference(cloudflared_tunnels | map(attribute='name')) }}
+
+- name: Remove tunnels that are no longer listed
+  ansible.builtin.include_tasks:
+    file: tunnel_absent.yml
+    apply:
+      tags: [cloudflared, cloudflared.tunnels, configure, deploy]
+  loop: "{{ __cloudflared_orphans }}"
+  loop_control:
+    loop_var: __cloudflared_orphan
+  vars:
+    __cloudflared_tunnel:
+      name: "{{ __cloudflared_orphan }}"
+      service: "{{ __cloudflared_service_prefix }}{{ __cloudflared_orphan }}"

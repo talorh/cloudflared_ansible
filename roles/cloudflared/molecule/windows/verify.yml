@@ -1,0 +1,37 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the tunnel services
+      ansible.windows.win_service_info:
+        name: cloudflared-*
+      register: cloudflared_test_services
+
+    - name: Check each tunnel has a locked-down automatic service
+      ansible.builtin.assert:
+        that:
+          - cloudflared_test_services.services | length == 2
+          - cloudflared_test_services.services | map(attribute='start_mode') | unique == ['delayed']
+          - cloudflared_test_services.services | map(attribute='username') | unique == ['NT AUTHORITY\LocalService']
+          - cloudflared_test_services.services | map(attribute='sid_info') | unique == ['unrestricted']
+
+    - name: Read the ACL on a tunnel directory
+      ansible.windows.win_powershell:
+        script: (Get-Acl 'C:\ProgramData\cloudflared\remote-one').Access | ForEach-Object { $_.IdentityReference.Value }
+      register: cloudflared_test_acl
+      changed_when: false
+
+    - name: Check only SYSTEM, Administrators and the tunnel's own service can read it
+      ansible.builtin.assert:
+        that: cloudflared_test_acl.output | unique | sort == ['BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM', 'NT SERVICE\cloudflared-remote-one']
+
+    - name: Wait for each tunnel to log an edge connection attempt
+      ansible.windows.win_powershell:
+        script: Select-String -Quiet -Path 'C:\ProgramData\cloudflared\{{ item }}\logs\cloudflared.log' -Pattern 'connIndex=0'
+      register: cloudflared_test_attempt
+      until: cloudflared_test_attempt.output == [true]
+      retries: 30
+      delay: 2
+      changed_when: false
+      loop: [remote-one, local-one]

@@ -1,0 +1,29 @@
+---
+- name: Find cloudflared binaries in the install directory
+  ansible.windows.win_find:
+    paths: "{{ cloudflared_windows_install_dir }}"
+    patterns: cloudflared-*.exe
+  register: __cloudflared_binaries
+
+- name: Find the binaries tunnel services still run
+  ansible.windows.win_service_info:
+    name: "{{ __cloudflared_service_prefix }}*"
+  register: __cloudflared_prune_services
+
+- name: Remove binaries no service uses any more
+  ansible.windows.win_file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: >-
+    {{ __cloudflared_binaries.files
+       | rejectattr('filename', 'eq', __cloudflared_windows_exe_name)
+       | rejectattr('filename', 'in', __cloudflared_binaries_in_use)
+       | list }}
+  loop_control:
+    label: "{{ item.filename }}"
+  vars:
+    __cloudflared_binaries_in_use: >-
+      {{ __cloudflared_prune_services.services
+         | map(attribute='path') | select('string')
+         | map('regex_search', 'cloudflared-[^\\\\/"]+\.exe', ignorecase=true)
+         | select('string') | list }}

@@ -1,0 +1,13 @@
+---
+- name: Deploy Cloudflare Tunnel connectors on Linux
+  hosts: cloudflared_linux
+  become: true
+  gather_facts: false
+  roles:
+    - role: cloudflared
+
+- name: Deploy Cloudflare Tunnel connectors on Windows
+  hosts: cloudflared_windows
+  gather_facts: false
+  roles:
+    - role: cloudflared

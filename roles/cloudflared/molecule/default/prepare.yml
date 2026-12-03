@@ -1,0 +1,23 @@
+---
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Plant a unit left behind by "cloudflared service install"
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cloudflared.service
+        content: |
+          [Unit]
+          Description=cloudflared
+          [Service]
+          ExecStart=/bin/true
+        mode: "0644"
+
+    - name: Plant a tunnel the role managed before but no longer lists
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cloudflared-stale.service
+        content: |
+          # Managed by Ansible role cloudflared. Local changes will be overwritten.
+          [Service]
+          ExecStart=/bin/true
+        mode: "0644"

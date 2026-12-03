@@ -1,0 +1,27 @@
+---
+- name: Look for units created by "cloudflared service install"
+  ansible.builtin.stat:
+    path: /etc/systemd/system/{{ item }}
+  loop:
+    - cloudflared-update.timer
+    - cloudflared-update.service
+    - cloudflared.service
+  register: __cloudflared_legacy_units
+
+- name: Stop and disable the legacy units
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ __cloudflared_legacy_units.results | selectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Remove the legacy unit files
+  ansible.builtin.file:
+    path: "{{ item.stat.path }}"
+    state: absent
+  loop: "{{ __cloudflared_legacy_units.results | selectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item }}"
+  notify: Reload systemd
