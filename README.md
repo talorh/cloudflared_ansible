@@ -7,8 +7,9 @@ Install cloudflared and run any number of Cloudflare Tunnels on Linux and Window
 your own machine or from Ansible Automation Platform (AAP). Each tunnel runs as its own
 locked-down service, `cloudflared-<name>`.
 
-> **Not a Cloudflare product.** A community project, not affiliated with or supported by
-> Cloudflare. Test it somewhere safe first. For cloudflared itself, see
+> **Not a Cloudflare product, and not supported by Cloudflare.** Please don't open Cloudflare
+> support tickets about it; use GitHub Issues here. See the [Disclaimer](#disclaimer). For
+> cloudflared itself, see
 > [Cloudflare's documentation](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/).
 
 ## How it works
@@ -228,7 +229,9 @@ so reordering the list moves ports. `host_vars/tunnel-01.example.com.yml` has a 
 | Rotate a token | Re-encrypt `cloudflared_tunnel_tokens` and run. The service restarts |
 | Remove tunnels dropped from the list | `cloudflared_purge_unmanaged_tunnels: true`. Only touches services this role created |
 | Replace `cloudflared service install` | Add the same token as a tunnel and set `cloudflared_remove_legacy_service: true`. Expect a short gap |
-| Upgrade cloudflared | See "Upgrade cloudflared" in [AGENTS.md](AGENTS.md), or set `cloudflared_version` |
+| Upgrade cloudflared | Run again. With `cloudflared_version: latest` each run installs the newest release |
+| Hold a release | Set `cloudflared_version` to an exact release. Cloudflare only supports releases less than a year older than the newest. With the package method this needs Satellite or a mirror, as Cloudflare's repository only keeps the newest |
+| Install from Satellite | `cloudflared_package_source: satellite`. Add `cloudflared_package_enablerepo` if the repository is off by default |
 | Push config only | `--tags cloudflared.tunnels` |
 | Remove everything | `-e cloudflared_state=absent`, with the same `cloudflared_install_method` as the install |
 
@@ -265,9 +268,9 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
   The config directory doesn't inherit ACLs. Each version installs as a new
   `cloudflared-<version>.exe`, so upgrades never replace a running binary.
 - **Downloads:** repository keys are checked by SHA-256, and on RPM also by fingerprint.
-  Binaries are checked against a SHA-256 pinned in the role. For unpinned versions the role
-  asks the GitHub API, which only catches a broken download; pin `cloudflared_binary_checksum`
-  if that matters.
+  Binaries are checked against a SHA-256 pinned in the role. For newer releases the role asks
+  the GitHub API, which only catches a broken download; set an exact `cloudflared_version` and
+  `cloudflared_binary_checksum` if that matters.
 - `--no-autoupdate` is always set.
 
 ## Variables
@@ -278,15 +281,16 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
 | --- | --- | --- |
 | `cloudflared_state` | `present` | `absent` removes everything the role manages |
 | `cloudflared_install_method` | `package` | `package` (Cloudflare's apt/dnf repository) or `binary`. Windows always uses the binary |
-| `cloudflared_version` | `"2026.11.2"` | Exact release. `latest` only with `package` on Linux |
-| `cloudflared_repo_manage` | `true` | Configure the Cloudflare repository |
-| `cloudflared_repo_base_url` | `https://pkg.cloudflare.com` | Repository URL or mirror |
+| `cloudflared_version` | `latest` | `latest` or an exact release such as `2026.12.0`. For the binary, `latest` is looked up on GitHub from the controller |
+| `cloudflared_package_source` | `cloudflare` | `cloudflare` adds Cloudflare's repository (or the mirror below). `satellite` uses repositories the host already has and removes Cloudflare's |
+| `cloudflared_package_enablerepo` | `[]` | Repository IDs to enable for the install. dnf with `satellite` only |
+| `cloudflared_repo_base_url` | `https://pkg.cloudflare.com` | Cloudflare's repository, or a mirror with the same layout |
 | `cloudflared_repo_gpg_fingerprint` | `CC94B39C77AE7342A68B89628A682D308D4E5E73` | RPM signing key fingerprint |
 | `cloudflared_repo_apt_key_checksum` | `sha256:1bd95f4082b320d541bee351560fc2765aa9f9cd8efa4c9e32135e63f252721d` | Checksum of `cloudflare-main.gpg` |
 | `cloudflared_repo_rpm_key_checksum` | `sha256:13cd7aecdf37b445eb5135e967c7913c7fd66f3bd7408a97630e2db257b86281` | Checksum of `cloudflare-ascii-pubkey.gpg` |
 | `cloudflared_binary_base_url` | `https://github.com/cloudflare/cloudflared/releases/download` | Release binary URL |
 | `cloudflared_binary_checksum` | `""` | SHA-256 of the asset. Empty uses the pinned value, then the GitHub lookup |
-| `cloudflared_binary_checksum_lookup` | `true` | Ask the GitHub API for versions the role doesn't pin |
+| `cloudflared_binary_checksum_lookup` | `true` | Ask the GitHub API which release is newest, and for checksums the role doesn't pin |
 | `cloudflared_user` | `cloudflared` | Linux account the tunnels run as |
 | `cloudflared_group` | `cloudflared` | Linux group the tunnels run as |
 | `cloudflared_config_dir` | `/etc/cloudflared` | Linux config directory, one subdirectory per tunnel |
@@ -328,7 +332,6 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
 | `credentials` | raw | from `cloudflared_tunnel_credentials` | Credentials JSON, dict or string |
 | `ingress` | list of dict | none | Locally managed ingress rules. The last must match everything |
 | `origin_request` | dict | none | Default `originRequest` for every rule |
-| `warp_routing` | bool | none | Allow WARP private network traffic (locally managed only) |
 | `metrics` | str | `127.0.0.1:<base port + index>` | Metrics and `/ready` address |
 | `protocol` | str | `auto` | `auto`, `quic` or `http2` |
 | `loglevel` | str | `info` | `debug`, `info`, `warn`, `error` or `fatal` |
@@ -357,9 +360,32 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
 
 Facts, platform checks and validation are tagged `always`.
 
+## Disclaimer
+
+This is an unofficial, community-maintained project. It is **not** an official
+Cloudflare product, and it is **not supported by Cloudflare** (including
+Cloudflare Support and Customer Success). Please don't open Cloudflare support
+tickets about this repository. Use GitHub Issues here instead.
+
+All code and information provided in this repository is made available on an
+"as-is" basis with the express understanding that Cloudflare has no obligation
+to monitor, control, maintain or otherwise update the materials. Your use of
+this repository is at your own discretion and risk. Cloudflare makes no claims
+or promises about the quality, accuracy, or reliability of the code, or its
+safety or security. Cloudflare is not liable to you for any loss or damage that
+might arise from your use of this repository.
+
+"Cloudflare" and "cloudflared" are trademarks of Cloudflare, Inc. This project
+is not affiliated with or endorsed by Cloudflare, Inc.
+
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md) for the standards and the checks that must pass. Molecule runs
 locally only; CI runs the linters and syntax checks.
 
-MIT licence. See [LICENSE](LICENSE).
+## Licence
+
+- This role: MIT. See [LICENSE](LICENSE).
+- cloudflared: Apache 2.0, from [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared).
+  The role downloads it from Cloudflare's repository or GitHub releases on each host. This
+  repository does not contain or redistribute it.

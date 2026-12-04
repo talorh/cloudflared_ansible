@@ -101,7 +101,11 @@ These must not regress:
 
 ## Common changes
 
-### Upgrade cloudflared
+### Pin checksums for a new cloudflared release
+
+The default `cloudflared_version` is `latest`, so hosts upgrade without a role
+change. Pinning a release's checksums means the binary install no longer relies
+on the GitHub API alone for it.
 
 1. Pick the release from <https://github.com/cloudflare/cloudflared/releases>.
 2. Copy the SHA-256 of every Linux and Windows asset listed in
@@ -109,12 +113,12 @@ These must not regress:
    `curl -s https://api.github.com/repos/cloudflare/cloudflared/releases/tags/<version> | jq -r '.assets[] | "\(.name) \(.digest)"'`.
    Add a new version block to `roles/cloudflared/vars/main.yml`. Remove
    blocks more than two releases old.
-3. Set the new version in `defaults/main.yml`, in the default of
-   `cloudflared_version` in `meta/argument_specs.yml`, and in the README.
-4. Check the release notes for removed flags or changed defaults that touch
-   `templates/config.yml.j2` or `templates/cloudflared.service.j2`.
-5. Run the full verification below. The Molecule verify steps read the expected
-   version and checksum from the role, so they need no edits.
+3. Check the release notes and the
+   [Cloudflare Tunnel changelog](https://developers.cloudflare.com/changelog/product/tunnel/),
+   where Cloudflare announces removals before they ship, for removed flags or changed
+   defaults that touch `templates/config.yml.j2` or `templates/cloudflared.service.j2`.
+4. Run the full verification below. The Molecule verify steps ask the package
+   manager and GitHub for the newest release, so they need no edits.
 
 ### Rotate the Cloudflare package signing key
 

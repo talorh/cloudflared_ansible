@@ -25,9 +25,6 @@
 {%   if tunnel.origin_request | default({}) | length > 0 %}
 {%     set _ = config.update({'originRequest': tunnel.origin_request}) %}
 {%   endif %}
-{%   if tunnel.warp_routing | default(false) | bool %}
-{%     set _ = config.update({'warp-routing': {'enabled': true}}) %}
-{%   endif %}
 {%   set _ = config.update({'ingress': tunnel.ingress}) %}
 {% endif %}
 {% if __cloudflared_platform == 'windows' %}

@@ -34,6 +34,11 @@
   tags:
     - always
 
+- name: Resolve the cloudflared release and checksum
+  ansible.builtin.import_tasks: release.yml
+  tags:
+    - always
+
 - name: Manage cloudflared on Linux
   ansible.builtin.import_tasks: linux/main.yml
   when: ansible_facts['os_family'] != 'Windows'

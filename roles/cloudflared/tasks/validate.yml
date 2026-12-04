@@ -6,14 +6,28 @@
     quiet: true
   when: ansible_facts['os_family'] == 'Windows'
 
-- name: Check the version can be pinned for the install method
+- name: Check the release binary can be resolved when the version is latest
+  ansible.builtin.assert:
+    that:
+      - cloudflared_binary_checksum_lookup | bool
+      - cloudflared_binary_checksum | length == 0
+    fail_msg: >-
+      With cloudflared_version latest, the binary install asks GitHub which release
+      is newest and what its checksum is. Turn on cloudflared_binary_checksum_lookup
+      and leave cloudflared_binary_checksum empty, or set an exact release.
+    quiet: true
+  when:
+    - cloudflared_version == 'latest'
+    - ansible_facts['os_family'] == 'Windows' or cloudflared_install_method == 'binary'
+
+- name: Check extra repositories are only enabled where dnf can use them
   ansible.builtin.assert:
     that: >-
-      cloudflared_version != 'latest'
-      or (cloudflared_install_method == 'package' and ansible_facts['os_family'] != 'Windows')
+      cloudflared_package_enablerepo | length == 0
+      or (cloudflared_package_source == 'satellite' and ansible_facts['os_family'] == 'RedHat')
     fail_msg: >-
-      cloudflared_version 'latest' only works with the package install method on
-      Linux. Set an exact release such as "2026.11.2".
+      cloudflared_package_enablerepo only applies to Red Hat family hosts with
+      cloudflared_package_source satellite.
     quiet: true
 
 - name: Check cloudflared_sysctl_apply is true, false or auto

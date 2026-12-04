@@ -19,15 +19,29 @@ argument_specs:
         choices: [package, binary]
         default: package
       cloudflared_version:
-        description: Exact release to install. latest is only valid with the package method on Linux.
+        description:
+          - latest, or an exact release such as 2026.12.0.
+          - Cloudflare's package repository only holds the newest release, so an exact release with the package
+            method needs Satellite or a mirror that keeps older builds.
+          - With the binary method, latest is resolved through the GitHub API on the controller.
         type: str
-        default: "2026.11.2"
-      cloudflared_repo_manage:
-        description: Configure the Cloudflare package repository. Turn off if the repository is managed elsewhere.
-        type: bool
-        default: true
+        default: latest
+      cloudflared_package_source:
+        description:
+          - Where the package method installs from.
+          - cloudflare configures Cloudflare's repository, or the mirror at cloudflared_repo_base_url.
+          - satellite installs from repositories the host already has, such as a Red Hat Satellite content view,
+            and removes the Cloudflare repository if this role added it earlier.
+        type: str
+        choices: [cloudflare, satellite]
+        default: cloudflare
+      cloudflared_package_enablerepo:
+        description: Repository IDs to enable while installing, for Satellite repositories that are off by default. dnf only.
+        type: list
+        elements: str
+        default: []
       cloudflared_repo_base_url:
-        description: Base URL of the package repository, or of an internal mirror of it.
+        description: Base URL of Cloudflare's package repository, or of a mirror with the same layout.
         type: str
         default: https://pkg.cloudflare.com
       cloudflared_repo_gpg_fingerprint:
@@ -51,7 +65,9 @@ argument_specs:
         type: str
         default: ""
       cloudflared_binary_checksum_lookup:
-        description: Ask the GitHub API, once from the controller, for the checksum of versions the role does not pin.
+        description:
+          - Ask the GitHub API, once per run from the controller, which release is latest and for checksums the role
+            does not pin.
         type: bool
         default: true
       cloudflared_user:
@@ -103,9 +119,6 @@ argument_specs:
           origin_request:
             description: Default originRequest settings for every ingress rule.
             type: dict
-          warp_routing:
-            description: Allow private network traffic from WARP clients through a locally managed tunnel.
-            type: bool
           metrics:
             description: Address of the metrics and /ready endpoint. Defaults to 127.0.0.1 and a port from cloudflared_metrics_base_port.
             type: str

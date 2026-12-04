@@ -1,15 +1,5 @@
 ---
-- name: Choose the release asset for this architecture
-  ansible.builtin.set_fact:
-    __cloudflared_asset: "{{ __cloudflared_windows_assets[ansible_facts['architecture2']] | default('') }}"
-
-- name: Check a release asset exists for this architecture
-  ansible.builtin.assert:
-    that: __cloudflared_asset | length > 0
-    fail_msg: No cloudflared release is published for {{ ansible_facts['architecture2'] }}.
-    quiet: true
-
-- name: Resolve the expected checksum
+- name: Check the release binary can be verified
   ansible.builtin.import_tasks: ../checksum.yml
 
 - name: Create the install directory
@@ -19,9 +9,9 @@
 
 # Each version gets its own file so an upgrade never replaces an executable a
 # running service holds open.
-- name: Download cloudflared {{ cloudflared_version }}
+- name: Download cloudflared {{ __cloudflared_release_version }}
   ansible.windows.win_get_url:
-    url: "{{ cloudflared_binary_base_url }}/{{ cloudflared_version }}/{{ __cloudflared_asset }}"
+    url: "{{ cloudflared_binary_base_url }}/{{ __cloudflared_release_version }}/{{ __cloudflared_asset }}"
     dest: "{{ cloudflared_windows_install_dir }}\\{{ __cloudflared_windows_exe_name }}"
     checksum: "{{ __cloudflared_checksum }}"
     checksum_algorithm: sha256

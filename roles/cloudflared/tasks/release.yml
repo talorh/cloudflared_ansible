@@ -1,0 +1,62 @@
+---
+- name: Note whether this host installs the release binary
+  ansible.builtin.set_fact:
+    __cloudflared_uses_binary: >-
+      {{ cloudflared_state == 'present'
+         and (ansible_facts['os_family'] == 'Windows' or cloudflared_install_method == 'binary') }}
+    __cloudflared_asset: >-
+      {{ __cloudflared_windows_assets[ansible_facts['architecture2'] | default('')] | default('')
+         if ansible_facts['os_family'] == 'Windows'
+         else __cloudflared_linux_assets[ansible_facts['architecture']] | default('') }}
+
+- name: Note what GitHub must look up for this host
+  ansible.builtin.set_fact:
+    __cloudflared_lookup_ref: >-
+      {{ '' if not __cloudflared_uses_binary | bool
+         else 'latest' if cloudflared_version == 'latest'
+         else '' if cloudflared_binary_checksum | length > 0
+         else '' if __cloudflared_known_checksums[cloudflared_version][__cloudflared_asset] is defined
+         else cloudflared_version if cloudflared_binary_checksum_lookup | bool
+         else '' }}
+
+# run_once with no condition, so the first host always runs it and looks up
+# what every host in the batch needs.
+- name: Look up cloudflared releases on GitHub
+  ansible.builtin.uri:
+    url: >-
+      https://api.github.com/repos/cloudflare/cloudflared/releases/{{
+      'latest' if item == 'latest' else 'tags/' ~ item }}
+    headers:
+      Accept: application/vnd.github+json
+    return_content: true
+  register: __cloudflared_github_releases
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+  loop: >-
+    {{ ansible_play_batch
+       | map('extract', hostvars)
+       | map(attribute='__cloudflared_lookup_ref', default='')
+       | select | unique | list }}
+
+- name: Pick the release this host installs
+  ansible.builtin.set_fact:
+    __cloudflared_release_version: >-
+      {{ __cloudflared_github_releases.results
+         | selectattr('item', 'eq', 'latest')
+         | map(attribute='json.tag_name') | first
+         if __cloudflared_lookup_ref == 'latest' else cloudflared_version }}
+
+- name: Pick the checksum the release binary must match
+  ansible.builtin.set_fact:
+    __cloudflared_checksum: >-
+      {{ cloudflared_binary_checksum | regex_replace('^sha256:', '')
+         or __cloudflared_known_checksums[__cloudflared_release_version][__cloudflared_asset] | default('')
+         or (__cloudflared_github_releases.results
+             | selectattr('item', 'eq', __cloudflared_lookup_ref)
+             | map(attribute='json.assets') | first | default([])
+             | selectattr('name', 'eq', __cloudflared_asset)
+             | map(attribute='digest') | first | default(''))
+            | regex_replace('^sha256:', '') }}
+  when: __cloudflared_uses_binary | bool

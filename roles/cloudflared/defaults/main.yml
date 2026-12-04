@@ -2,9 +2,10 @@
 cloudflared_state: present
 
 cloudflared_install_method: package
-cloudflared_version: "2026.11.2"
+cloudflared_version: latest
 
-cloudflared_repo_manage: true
+cloudflared_package_source: cloudflare
+cloudflared_package_enablerepo: []
 cloudflared_repo_base_url: https://pkg.cloudflare.com
 cloudflared_repo_gpg_fingerprint: CC94B39C77AE7342A68B89628A682D308D4E5E73
 cloudflared_repo_apt_key_checksum: sha256:1bd95f4082b320d541bee351560fc2765aa9f9cd8efa4c9e32135e63f252721d

@@ -36,33 +36,8 @@
     state: absent
   when: cloudflared_install_method == 'binary'
 
-- name: Remove the Cloudflare apt repository
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - "{{ __cloudflared_apt_source }}"
-    - "{{ __cloudflared_apt_keyring }}"
-  when:
-    - cloudflared_repo_manage | bool
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Remove the Cloudflare dnf repository
-  ansible.builtin.yum_repository:
-    name: cloudflared-stable
-    file: "{{ __cloudflared_rpm_repo_file }}"
-    state: absent
-  when:
-    - cloudflared_repo_manage | bool
-    - ansible_facts['os_family'] == 'RedHat'
-
-- name: Remove the Cloudflare signing key file
-  ansible.builtin.file:
-    path: "{{ __cloudflared_rpm_key_path }}"
-    state: absent
-  when:
-    - cloudflared_repo_manage | bool
-    - ansible_facts['os_family'] == 'RedHat'
+- name: Remove the Cloudflare repository
+  ansible.builtin.import_tasks: repo_remove.yml
 
 - name: Remove the cloudflared user
   ansible.builtin.user:

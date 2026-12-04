@@ -1,18 +1,25 @@
 ---
 - name: Verify
   hosts: all
-  gather_facts: false
-  vars_files:
-    - ../../defaults/main.yml
+  gather_facts: true
+  gather_subset: [min]
   tasks:
-    - name: Read the installed version
-      ansible.builtin.command: cloudflared --version
-      register: cloudflared_test_version
+    - name: Ask the package manager whether a newer cloudflared exists
+      ansible.builtin.command: >-
+        {{ 'apt-cache policy cloudflared' if ansible_facts['os_family'] == 'Debian'
+           else 'dnf -q check-update cloudflared' }}
+      register: cloudflared_test_policy
       changed_when: false
+      failed_when: cloudflared_test_policy.rc not in [0, 100]
 
-    - name: Check the pinned version is installed
+    - name: Check the newest packaged release is installed
       ansible.builtin.assert:
-        that: cloudflared_version in cloudflared_test_version.stdout
+        that: >-
+          (cloudflared_test_policy.stdout | regex_search('Installed: (\\S+)', '\\1'))
+          == (cloudflared_test_policy.stdout | regex_search('Candidate: (\\S+)', '\\1'))
+          if ansible_facts['os_family'] == 'Debian'
+          else cloudflared_test_policy.rc == 0
+        fail_msg: "{{ cloudflared_test_policy.stdout_lines }}"
 
     - name: Read the cloudflared account
       ansible.builtin.getent:
@@ -115,6 +122,21 @@
         that: item.stdout is not search('status=2[0-9][0-9]/')
         fail_msg: "{{ item.stdout_lines[-10:] }}"
       loop: "{{ cloudflared_test_journal.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    # cloudflared reads /proc/sys/net/ipv4/ping_group_range before it turns on
+    # the ICMP proxy. Containers ignore ProcSubset, so check the unit instead.
+    - name: Read the properties of each unit
+      ansible.builtin.systemd_service:
+        name: cloudflared-{{ item }}.service
+      loop: [remote-one, local-one]
+      register: cloudflared_test_procsubset
+
+    - name: Check each unit can read the ping group range for the ICMP proxy
+      ansible.builtin.assert:
+        that: item.status.ProcSubset == 'all'
+      loop: "{{ cloudflared_test_procsubset.results }}"
       loop_control:
         label: "{{ item.item }}"
 

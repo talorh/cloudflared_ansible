@@ -1,20 +1,10 @@
 ---
-- name: Choose the release asset for this architecture
-  ansible.builtin.set_fact:
-    __cloudflared_asset: "{{ __cloudflared_linux_assets[ansible_facts['architecture']] | default('') }}"
-
-- name: Check a release asset exists for this architecture
-  ansible.builtin.assert:
-    that: __cloudflared_asset | length > 0
-    fail_msg: No cloudflared release is published for {{ ansible_facts['architecture'] }}.
-    quiet: true
-
-- name: Resolve the expected checksum
+- name: Check the release binary can be verified
   ansible.builtin.import_tasks: ../checksum.yml
 
-- name: Download cloudflared {{ cloudflared_version }}
+- name: Download cloudflared {{ __cloudflared_release_version }}
   ansible.builtin.get_url:
-    url: "{{ cloudflared_binary_base_url }}/{{ cloudflared_version }}/{{ __cloudflared_asset }}"
+    url: "{{ cloudflared_binary_base_url }}/{{ __cloudflared_release_version }}/{{ __cloudflared_asset }}"
     dest: /usr/local/bin/cloudflared
     checksum: "sha256:{{ __cloudflared_checksum }}"
     owner: root

@@ -7,19 +7,36 @@
     - ../../defaults/main.yml
     - ../../vars/main.yml
   tasks:
+    - name: Ask GitHub for the newest release
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/cloudflare/cloudflared/releases/latest
+        headers:
+          Accept: application/vnd.github+json
+      register: cloudflared_test_release
+      delegate_to: localhost
+      become: false
+      run_once: true
+
     - name: Inspect the release binary
       ansible.builtin.stat:
         path: /usr/local/bin/cloudflared
         checksum_algorithm: sha256
       register: cloudflared_test_binary
 
-    - name: Check the binary matches the pinned release checksum
+    - name: Read the installed version
+      ansible.builtin.command: /usr/local/bin/cloudflared --version
+      register: cloudflared_test_version
+      changed_when: false
+
+    - name: Check the newest release is installed and matches its published checksum
       ansible.builtin.assert:
         that:
           - cloudflared_test_binary.stat.mode == '0755'
-          - cloudflared_test_binary.stat.checksum == __cloudflared_known_checksums[cloudflared_version][asset]
+          - cloudflared_test_release.json.tag_name in cloudflared_test_version.stdout
+          - ('sha256:' ~ cloudflared_test_binary.stat.checksum) in published
       vars:
         asset: "{{ __cloudflared_linux_assets[ansible_facts['architecture']] }}"
+        published: "{{ cloudflared_test_release.json.assets | selectattr('name', 'eq', asset) | map(attribute='digest') | list }}"
 
     - name: Check no repository was configured
       ansible.builtin.stat:
