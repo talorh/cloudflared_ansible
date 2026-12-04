@@ -3,9 +3,9 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
-  loop:
-    - "{{ __cloudflared_apt_source }}"
-    - "{{ __cloudflared_apt_keyring }}"
+  loop: >-
+    {{ [__cloudflared_apt_source, __cloudflared_apt_keyring]
+       + __cloudflared_apt_legacy_sources + __cloudflared_apt_legacy_keyrings }}
   when: ansible_facts['os_family'] == 'Debian'
 
 - name: Remove the Cloudflare dnf repository

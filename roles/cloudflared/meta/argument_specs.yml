@@ -22,7 +22,7 @@ argument_specs:
         description:
           - latest, or an exact release such as 2026.12.0.
           - Cloudflare's package repository only holds the newest release, so an exact release with the package
-            method needs Satellite or a mirror that keeps older builds.
+            method needs a mirror or host repository, such as Satellite, that keeps older builds.
           - With the binary method, latest is resolved through the GitHub API on the controller.
         type: str
         default: latest
@@ -30,13 +30,16 @@ argument_specs:
         description:
           - Where the package method installs from.
           - cloudflare configures Cloudflare's repository, or the mirror at cloudflared_repo_base_url.
-          - satellite installs from repositories the host already has, such as a Red Hat Satellite content view,
-            and removes the Cloudflare repository if this role added it earlier.
+          - host installs from repositories the host already has, such as a Red Hat Satellite content view, Pulp or
+            Artifactory, and removes the Cloudflare repository if this role or Cloudflare's install guide added it.
+          - With host on Red Hat family hosts, every repository offering cloudflared must have gpgcheck on, or the
+            role fails before installing.
+          - Not used by the binary method or on Windows.
         type: str
-        choices: [cloudflare, satellite]
+        choices: [cloudflare, host]
         default: cloudflare
       cloudflared_package_enablerepo:
-        description: Repository IDs to enable while installing, for Satellite repositories that are off by default. dnf only.
+        description: Repository IDs or globs to enable while installing, for host repositories that are off by default. dnf only.
         type: list
         elements: str
         default: []

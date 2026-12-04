@@ -24,11 +24,23 @@
   ansible.builtin.assert:
     that: >-
       cloudflared_package_enablerepo | length == 0
-      or (cloudflared_package_source == 'satellite' and ansible_facts['os_family'] == 'RedHat')
+      or (cloudflared_package_source == 'host' and ansible_facts['os_family'] == 'RedHat')
     fail_msg: >-
       cloudflared_package_enablerepo only applies to Red Hat family hosts with
-      cloudflared_package_source satellite.
+      cloudflared_package_source host.
     quiet: true
+
+# Windows always installs the release binary, so a shared setting is ignored there.
+- name: Check the package source is not set alongside the release binary
+  ansible.builtin.assert:
+    that: cloudflared_package_source == 'cloudflare' or cloudflared_install_method == 'package'
+    fail_msg: >-
+      cloudflared_package_source host only applies to the package install method.
+      The release binary always comes from cloudflared_binary_base_url.
+    quiet: true
+  when:
+    - cloudflared_state == 'present'
+    - ansible_facts['os_family'] != 'Windows'
 
 - name: Check cloudflared_sysctl_apply is true, false or auto
   ansible.builtin.assert:

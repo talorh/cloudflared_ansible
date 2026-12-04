@@ -1,0 +1,31 @@
+---
+# A second source for the package would let the host install builds its own
+# repositories have not approved.
+- name: Remove the Cloudflare repository in favour of the host's own
+  ansible.builtin.import_tasks: repo_remove.yml
+
+- name: Find the repositories that offer cloudflared and whether dnf checks their signatures
+  ansible.builtin.script:
+    cmd: >-
+      repo_gpgcheck.py cloudflared
+      {{ cloudflared_package_enablerepo | map('quote') | join(' ') }}
+    executable: "{{ __cloudflared_dnf_python }}"
+  register: __cloudflared_repo_gpgcheck
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Check dnf verifies the signature of the cloudflared package
+  ansible.builtin.assert:
+    that: __cloudflared_unsigned_repos | length == 0
+    fail_msg: >-
+      dnf would install cloudflared without checking its signature from
+      {{ __cloudflared_unsigned_repos | join(', ') }}. Turn on gpgcheck for that
+      repository. On Satellite, attach Cloudflare's signing key (fingerprint
+      {{ cloudflared_repo_gpg_fingerprint }}) to the product as its GPG key.
+    quiet: true
+  vars:
+    __cloudflared_unsigned_repos: >-
+      {{ __cloudflared_repo_gpgcheck.stdout | from_json | dict2items
+         | rejectattr('value') | map(attribute='key') | list }}
+  when: ansible_facts['os_family'] == 'RedHat'

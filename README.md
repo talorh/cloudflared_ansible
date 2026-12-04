@@ -15,71 +15,144 @@ locked-down service, `cloudflared-<name>`.
 ## How it works
 
 ```mermaid
-flowchart LR
-    users(["Users and devices"])
-
-    subgraph cf["Cloudflare"]
-        edge["Edge<br/><small>DNS · Access · WAF</small>"]
-        tw[["Tunnel <b>web</b><br/><small>app.example.com</small>"]]
-        tl[["Tunnel <b>lab</b><br/><small>ssh.example.com</small>"]]
+flowchart TB
+    subgraph people["👥 Users"]
+        browser(["🌐 Browser<br/><small>any device · no client</small>"])
+        device(["💻 Managed laptop<br/><small>Cloudflare One Client (WARP)</small>"])
     end
 
-    subgraph lan["Your network · no inbound ports"]
-        subgraph vm1["vm1"]
-            c1["cloudflared-web"]
+    idp[/"🔑 Identity provider<br/><small>Entra ID · Okta · Google</small>"/]
+
+    subgraph cf["☁️ Cloudflare global network"]
+        subgraph pubapps["Published applications"]
+            access["🔒 Access<br/><small>DNS · WAF · SSO login</small>"]
+            tw[["Tunnel <b>web</b><br/><small>public hostname<br/>app.example.com</small>"]]
+        end
+        subgraph privnet["Private network · replaces the VPN"]
+            gateway["🛡️ Gateway<br/><small>network policy · device posture</small>"]
+            tc[["Tunnel <b>corp</b><br/><small>CIDR route 10.0.0.0/16<br/>hostname route wiki.corp.example</small>"]]
+        end
+    end
+
+    subgraph lan["🏢 Your network · 10.0.0.0/16 · outbound connections only"]
+        subgraph vm1["🐧 vm1 · Debian"]
+            c1["cloudflared-web<br/><small>systemd · LoadCredential</small>"]
             a1[("app :8080")]
         end
-        subgraph vm2["vm2"]
+        subgraph vm2["🐧 vm2 · RHEL · Satellite client"]
             c2["cloudflared-web"]
-            c3["cloudflared-lab"]
+            c3["cloudflared-corp"]
             a2[("app :8080")]
         end
-        vm3[("vm3 · SSH :22<br/><small>no cloudflared</small>")]
+        subgraph win1["🪟 win1 · Windows Server"]
+            c4["cloudflared-corp<br/><small>LocalService · service SID</small>"]
+        end
+        sat[("Red Hat Satellite 6<br/><small>optional · syncs Cloudflare's repo</small>")]
+        subgraph priv["Private services · no cloudflared"]
+            ssh[("SSH :22")]
+            rdp[("RDP :3389")]
+            smb[("SMB :445")]
+            wiki[("wiki :443")]
+        end
     end
 
-    ansible{{"Ansible or AAP<br/><small>site.yml</small>"}}
+    subgraph sources["🌍 Internet downloads"]
+        repo[("pkg.cloudflare.com<br/><small>signed apt and dnf repo · default</small>")]
+        gh[("GitHub releases<br/><small>Windows · binary method</small>")]
+    end
 
-    users -->|HTTPS| edge
-    edge --> tw
-    edge --> tl
-    tw -. "outbound :7844" .- c1
-    tw -. "outbound :7844" .- c2
-    tl -. "outbound :7844" .- c3
+    ansible{{"⚙️ Ansible or AAP<br/><small>site.yml · Vault secrets</small>"}}
+
+    browser -->|HTTPS| access
+    device ==>|"WARP · TCP · UDP · ICMP"| gateway
+    idp -. SSO .- access
+    idp -. "identity · enrolment" .- gateway
+    access --> tw
+    gateway --> tc
+    tw -. ":7844" .- c1
+    tw -. ":7844" .- c2
+    tc -. ":7844" .- c3
+    tc -. ":7844" .- c4
     c1 --> a1
     c2 --> a2
-    c3 --> vm3
-    ansible -. "SSH / WinRM" .-> lan
+    c3 --> priv
+    c4 --> priv
+    lan -. "SSH · WinRM" .- ansible
+    vm1 -. "apt over HTTPS" .- repo
+    vm2 -. "dnf · repo enabled" .- sat
+    sat -. "sync" .- repo
+    win1 -. "SHA-256 checked" .- gh
 
     classDef user fill:#1e293b,stroke:#0f172a,color:#ffffff
+    classDef idpNode fill:#e0f2fe,stroke:#0284c7,color:#075985
     classDef edgeNode fill:#f38020,stroke:#c2410c,color:#ffffff,font-weight:bold
     classDef tunnel fill:#ffffff,stroke:#f38020,stroke-width:2px,color:#9a3412
     classDef connector fill:#fb923c,stroke:#c2410c,color:#ffffff
+    classDef winConnector fill:#0078d4,stroke:#005a9e,color:#ffffff
     classDef app fill:#ecfdf5,stroke:#10b981,color:#065f46
     classDef ctrl fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef pkg fill:#f1f5f9,stroke:#475569,color:#1e293b
+    classDef optional fill:#ffffff,stroke:#94a3b8,stroke-dasharray:4 3,color:#475569
 
-    class users user
-    class edge edgeNode
-    class tw,tl tunnel
+    class browser,device user
+    class idp idpNode
+    class access,gateway edgeNode
+    class tw,tc tunnel
     class c1,c2,c3 connector
-    class a1,a2,vm3 app
+    class c4 winConnector
+    class a1,a2,ssh,rdp,smb,wiki app
     class ansible ctrl
+    class repo,gh pkg
+    class sat optional
 
+    style people fill:#f8fafc,stroke:#cbd5e1,color:#334155
     style cf fill:#fff7ed,stroke:#f38020,stroke-width:2px,color:#9a3412
+    style pubapps fill:#ffffff,stroke:#fdba74,color:#9a3412
+    style privnet fill:#ffffff,stroke:#fdba74,color:#9a3412
     style lan fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#334155
     style vm1 fill:#ffffff,stroke:#94a3b8,color:#334155
     style vm2 fill:#ffffff,stroke:#94a3b8,color:#334155
+    style win1 fill:#ffffff,stroke:#60a5fa,color:#1e3a8a
+    style priv fill:#f0fdf4,stroke:#86efac,stroke-dasharray:4 3,color:#065f46
+    style sources fill:#ffffff,stroke:#cbd5e1,color:#334155
 
     linkStyle 0 stroke:#1e293b,stroke-width:2px
-    linkStyle 1,2 stroke:#f38020,stroke-width:2px
-    linkStyle 3,4,5 stroke:#f38020,stroke-width:2px,stroke-dasharray:6 4
-    linkStyle 6,7,8 stroke:#10b981,stroke-width:2px
-    linkStyle 9 stroke:#7c3aed,stroke-width:1.5px
+    linkStyle 1 stroke:#1e293b,stroke-width:3px
+    linkStyle 2,3 stroke:#0284c7,stroke-width:1.5px,stroke-dasharray:3 3
+    linkStyle 4,5 stroke:#f38020,stroke-width:2px
+    linkStyle 6,7,8,9 stroke:#f38020,stroke-width:2px,stroke-dasharray:6 4
+    linkStyle 10,11,12,13 stroke:#10b981,stroke-width:2px
+    linkStyle 14 stroke:#7c3aed,stroke-width:1.5px
+    linkStyle 15,18 stroke:#475569,stroke-width:1.5px
+    linkStyle 16,17 stroke:#94a3b8,stroke-width:1.5px,stroke-dasharray:2 4
 ```
 
-- **One tunnel on several hosts:** give each host the same token. Each is a replica.
+Users reach your network two ways, through the same connectors:
+
+- **Published applications:** a browser reaches `app.example.com` through tunnel `web`. An Access
+  application in front of it can require an SSO login. Nothing is installed on the user's device.
+- **Private network, replacing a VPN:** devices running the Cloudflare One Client (WARP) reach
+  any TCP, UDP or ICMP service in `10.0.0.0/16`, or `wiki.corp.example`, through tunnel `corp`.
+  Gateway checks identity and device posture first. The target hosts don't run cloudflared.
+
+The role installs and runs the connectors. You set up the rest in Cloudflare: public hostnames,
+CIDR and hostname routes, Split Tunnels, device enrolment, and Access and Gateway policies. The
+role needs no extra setting for private routing; `ping` and `traceroute` need
+`cloudflared_icmp_proxy`, which is on by default. A locally managed tunnel used only for private
+routing still needs one ingress rule: `- service: http_status:404`.
+
+- **One tunnel on several hosts:** give each host the same token. Each is a replica, as `corp`
+  is on vm2 and win1.
 - **Several tunnels on one host:** list them all. Each gets its own service, config, secret and
-  metrics port.
-- **Hosts without cloudflared:** point ingress rules at their LAN address.
+  metrics port, as on vm2.
+- **Hosts without cloudflared:** point ingress rules or a private route at their LAN address.
+- **Where the package comes from:** by default each Linux host adds Cloudflare's repository and
+  downloads from `pkg.cloudflare.com` over the internet, as vm1 does. If your hosts are
+  registered to Red Hat Satellite 6 and it syncs Cloudflare's repository, set
+  `cloudflared_package_source: host`: the role removes Cloudflare's repository and dnf installs
+  from the Satellite repository the host already has enabled, as vm2 does. Ansible never
+  contacts Satellite. Windows hosts, and `cloudflared_install_method: binary`, download from
+  GitHub.
 
 Connections are outbound only, so no host needs an inbound rule or public IP.
 
@@ -114,7 +187,7 @@ Hosts must reach:
 | --- | --- | --- |
 | `region1.v2.argotunnel.com`, `region2.v2.argotunnel.com` | TCP and UDP 7844 | Always |
 | `us-region1.v2.argotunnel.com`, `us-region2.v2.argotunnel.com` | TCP and UDP 7844 | `region: us` |
-| `pkg.cloudflare.com` or your mirror | TCP 443 | Package install |
+| `pkg.cloudflare.com` or your mirror | TCP 443 | Package install, unless `cloudflared_package_source: host` |
 | `github.com`, `*.githubusercontent.com` | TCP 443 | Binary install, and always on Windows |
 
 See Cloudflare's [firewall guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/)
@@ -230,8 +303,8 @@ so reordering the list moves ports. `host_vars/tunnel-01.example.com.yml` has a 
 | Remove tunnels dropped from the list | `cloudflared_purge_unmanaged_tunnels: true`. Only touches services this role created |
 | Replace `cloudflared service install` | Add the same token as a tunnel and set `cloudflared_remove_legacy_service: true`. Expect a short gap |
 | Upgrade cloudflared | Run again. With `cloudflared_version: latest` each run installs the newest release |
-| Hold a release | Set `cloudflared_version` to an exact release. Cloudflare only supports releases less than a year older than the newest. With the package method this needs Satellite or a mirror, as Cloudflare's repository only keeps the newest |
-| Install from Satellite | `cloudflared_package_source: satellite`. Add `cloudflared_package_enablerepo` if the repository is off by default |
+| Hold a release | Set `cloudflared_version` to an exact release. Cloudflare only supports releases less than a year older than the newest. With the package method this needs Satellite or a mirror, as Cloudflare's repository only keeps the newest. With Satellite you can instead keep `latest` and hold the release in the content view |
+| Install from Satellite | Sync Cloudflare's repository into a Satellite product with Cloudflare's signing key attached, then set `cloudflared_package_source: host`. Add `cloudflared_package_enablerepo` if the repository is off by default |
 | Push config only | `--tags cloudflared.tunnels` |
 | Remove everything | `-e cloudflared_state=absent`, with the same `cloudflared_install_method` as the install |
 
@@ -271,6 +344,11 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
   Binaries are checked against a SHA-256 pinned in the role. For newer releases the role asks
   the GitHub API, which only catches a broken download; set an exact `cloudflared_version` and
   `cloudflared_binary_checksum` if that matters.
+- **Installing from Satellite (`cloudflared_package_source: host`):** the role can't check the
+  repository key itself, so on Red Hat family hosts it fails before installing unless dnf checks
+  package signatures (`gpgcheck`) for every repository that offers cloudflared. apt checks the
+  repository's signature unless the source is marked `trusted=yes`; the role doesn't check for
+  that.
 - `--no-autoupdate` is always set.
 
 ## Variables
@@ -282,8 +360,8 @@ Start with `journalctl -u cloudflared-<name>`, or `logs\cloudflared.log` on Wind
 | `cloudflared_state` | `present` | `absent` removes everything the role manages |
 | `cloudflared_install_method` | `package` | `package` (Cloudflare's apt/dnf repository) or `binary`. Windows always uses the binary |
 | `cloudflared_version` | `latest` | `latest` or an exact release such as `2026.12.0`. For the binary, `latest` is looked up on GitHub from the controller |
-| `cloudflared_package_source` | `cloudflare` | `cloudflare` adds Cloudflare's repository (or the mirror below). `satellite` uses repositories the host already has and removes Cloudflare's |
-| `cloudflared_package_enablerepo` | `[]` | Repository IDs to enable for the install. dnf with `satellite` only |
+| `cloudflared_package_source` | `cloudflare` | `cloudflare` adds Cloudflare's repository (or the mirror below). `host` installs from repositories the host already has, such as Satellite, and removes Cloudflare's. Not used by the binary method or on Windows |
+| `cloudflared_package_enablerepo` | `[]` | Repository IDs or globs to enable for the install. dnf with `host` only |
 | `cloudflared_repo_base_url` | `https://pkg.cloudflare.com` | Cloudflare's repository, or a mirror with the same layout |
 | `cloudflared_repo_gpg_fingerprint` | `CC94B39C77AE7342A68B89628A682D308D4E5E73` | RPM signing key fingerprint |
 | `cloudflared_repo_apt_key_checksum` | `sha256:1bd95f4082b320d541bee351560fc2765aa9f9cd8efa4c9e32135e63f252721d` | Checksum of `cloudflare-main.gpg` |

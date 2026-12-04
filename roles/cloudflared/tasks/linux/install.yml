@@ -13,13 +13,11 @@
     - cloudflared_package_source == 'cloudflare'
     - ansible_facts['os_family'] == 'RedHat'
 
-# Satellite already offers the package. A second source for it would let the
-# host install builds Satellite has not approved.
-- name: Remove the Cloudflare repository in favour of Satellite
-  ansible.builtin.import_tasks: repo_remove.yml
+- name: Install from the host's own repositories
+  ansible.builtin.import_tasks: repo_host.yml
   when:
     - cloudflared_install_method == 'package'
-    - cloudflared_package_source == 'satellite'
+    - cloudflared_package_source == 'host'
 
 - name: Install the cloudflared package with apt
   ansible.builtin.apt:

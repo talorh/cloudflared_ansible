@@ -95,7 +95,9 @@ The project ships no execution environment. AAP users bring their own.
 These must not regress:
 
 - The systemd unit's exposure score stays at 2.0 or lower (`systemd-analyze security`).
-- Repository keys are checked by checksum, and on RPM also by fingerprint.
+- Repository keys are checked by checksum, and on RPM also by fingerprint. With
+  `cloudflared_package_source: host`, dnf must check package signatures from every
+  repository that offers cloudflared.
 - Binaries are checked against a SHA-256 before use.
 - Services run as `cloudflared` (Linux) or LocalService with a per-service SID (Windows).
 
