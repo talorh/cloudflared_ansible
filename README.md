@@ -15,6 +15,7 @@ locked-down service, `cloudflared-<name>`.
 ## How it works
 
 ```mermaid
+%%{init: {'themeVariables': {'background': 'transparent'}}}%%
 flowchart TB
     subgraph people["👥 Users"]
         browser(["🌐 Browser<br/><small>any device · no client</small>"])
@@ -51,7 +52,6 @@ flowchart TB
         subgraph priv["Private services · no cloudflared"]
             ssh[("SSH :22")]
             rdp[("RDP :3389")]
-            smb[("SMB :445")]
             wiki[("wiki :443")]
         end
     end
@@ -100,21 +100,21 @@ flowchart TB
     class tw,tc tunnel
     class c1,c2,c3 connector
     class c4 winConnector
-    class a1,a2,ssh,rdp,smb,wiki app
+    class a1,a2,ssh,rdp,wiki app
     class ansible ctrl
     class repo,gh pkg
     class sat optional
 
-    style people fill:#f8fafc,stroke:#cbd5e1,color:#334155
-    style cf fill:#fff7ed,stroke:#f38020,stroke-width:2px,color:#9a3412
-    style pubapps fill:#ffffff,stroke:#fdba74,color:#9a3412
-    style privnet fill:#ffffff,stroke:#fdba74,color:#9a3412
-    style lan fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#334155
-    style vm1 fill:#ffffff,stroke:#94a3b8,color:#334155
-    style vm2 fill:#ffffff,stroke:#94a3b8,color:#334155
-    style win1 fill:#ffffff,stroke:#60a5fa,color:#1e3a8a
-    style priv fill:#f0fdf4,stroke:#86efac,stroke-dasharray:4 3,color:#065f46
-    style sources fill:#ffffff,stroke:#cbd5e1,color:#334155
+    style people fill:transparent,stroke:#94a3b8,color:#64748b
+    style cf fill:transparent,stroke:#f38020,stroke-width:2px,color:#f38020
+    style pubapps fill:transparent,stroke:#fdba74,color:#f38020
+    style privnet fill:transparent,stroke:#fdba74,color:#f38020
+    style lan fill:transparent,stroke:#64748b,stroke-width:2px,color:#64748b
+    style vm1 fill:transparent,stroke:#94a3b8,color:#64748b
+    style vm2 fill:transparent,stroke:#94a3b8,color:#64748b
+    style win1 fill:transparent,stroke:#60a5fa,color:#3b82f6
+    style priv fill:transparent,stroke:#86efac,stroke-dasharray:4 3,color:#10b981
+    style sources fill:transparent,stroke:#94a3b8,color:#64748b
 
     linkStyle 0 stroke:#1e293b,stroke-width:2px
     linkStyle 1 stroke:#1e293b,stroke-width:3px
