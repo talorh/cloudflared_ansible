@@ -240,6 +240,10 @@ for SNI-filtering firewalls.
    On Windows: `Get-Service cloudflared-*` and
    `C:\ProgramData\cloudflared\<name>\logs\cloudflared.log`.
 
+Adding the role to a larger project with an AI coding agent? Point the agent at
+[roles/cloudflared/AGENTS.md](roles/cloudflared/AGENTS.md). It covers keeping tunnel secrets out of
+Git and chat logs, and calling the role from your own playbooks and inventory.
+
 ## Tunnel examples
 
 ```yaml

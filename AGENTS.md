@@ -3,14 +3,22 @@
 Instructions for coding agents working in this repository. Humans should start
 with [README.md](README.md).
 
+**Adding this role to another project** (an existing playbook repository or an
+AAP project)? Read [roles/cloudflared/AGENTS.md](roles/cloudflared/AGENTS.md)
+first. It covers protecting tunnel secrets, how to bring the role in, and what
+to watch for in a shared inventory. It lives inside the role so it travels with
+any copy.
+
 ## Ground rules
 
 - Ask before any commit, push, merge, tag or destructive git operation.
 - Keep changes scoped to the task. Leave unrelated user changes alone.
 - Read the existing role before changing its structure, secrets flow or `site.yml`.
 - Report what you changed and which checks you ran, with their results.
-- `README.md` and this file are the only prose documents. Do not add design
-  notes, plans, ADRs, changelogs or summaries.
+- `README.md`, this file and `roles/cloudflared/AGENTS.md` are the only prose
+  documents. Do not add design notes, plans, ADRs, changelogs or summaries.
+- Never print, paste or commit a real tunnel token or credentials JSON, and
+  never ask the user for one. See [Secrets](#secrets).
 
 ## Repository map
 
@@ -21,6 +29,7 @@ with [README.md](README.md).
 | `group_vars/all.yml` | The only group vars file. Settings every host shares; secrets as inline `!vault` values. |
 | `host_vars/<host>.yml` | Per-host overrides, one flat file per host. No subdirectories. |
 | `roles/cloudflared/` | The role. One deployable unit. |
+| `roles/cloudflared/AGENTS.md` | Instructions for agents reusing the role in another project. Update it when an input, the secret flow or a host-level side effect changes. |
 | `roles/cloudflared/meta/argument_specs.yml` | Typed, documented inputs. Source of truth for every variable. |
 | `roles/cloudflared/defaults/main.yml` | Operator-tunable defaults. No logic. |
 | `roles/cloudflared/vars/` | Locked values: supported platforms, asset names, pinned checksums, per-OS paths. |
